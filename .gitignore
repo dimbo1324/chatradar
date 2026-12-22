@@ -1,11 +1,10 @@
-# --- Logs, test reports, gate transcripts: everything a run produces ----------------------
+# --- Logs and reports of runs -------------------------------------------------------------
 /out/
 
 # --- Build results ------------------------------------------------------------------------
 /dist/
 
-# --- Binaries, wherever a tool drops them. No `*.zip` or `*.bin` here: the golden files of the
-# --- archive format are such files, and they are tracked.
+# --- Binaries, wherever a tool drops them -------------------------------------------------
 *.exe
 *.dll
 *.so
@@ -22,7 +21,6 @@
 *.pth
 
 # --- Secrets and personal data ------------------------------------------------------------
-# The files of deploy/machines/ hold sizes and limits, no secret.
 .env
 .env.*
 !.env.example
@@ -64,7 +62,7 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
-# --- Assistant-local state (shared rules live in internal/ai/, .claude/, .codex/) ---------
+# --- Assistant-local state ----------------------------------------------------------------
 .claude/settings.local.json
 .claude/worktrees/
 .codex/*.local.toml

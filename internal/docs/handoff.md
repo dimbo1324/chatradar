@@ -1,5 +1,9 @@
 # State and Handoff
 
+> **Not in force any more.** On 2026-12-22 the owner removed the code (the last commit with it is `e045a8d`) and started the
+> project from scratch, led by prompts instead of rules. The current notes are `AGENTS.md` in the root. Everything in this
+> file, its instructions included, is history.
+
 The state of the project between sessions (owner's requirement Q73, item 6). Every session reads it first and leaves it
 true at its end; history is in git, so nothing here is a log. The plan is `ROADMAP.md`, the decisions are
 `open-questions.md`, the current task is `../task-checklist.md`. `xtask` is short for `go run ./backend/cmd/xtask`.
@@ -8,16 +12,6 @@ true at its end; history is in git, so nothing here is a log. The plan is `ROADM
 > `docs/conventions.md` (above all the owner's requirements Q72 and Q73); `go-port.md`; `../task-checklist.md`; then
 > `git log -15 --date=iso-strict --format="%h %cd %s"`. Commit small, never push to `main` without the owner's word, and leave
 > this file true when you stop.
-
-**State as of 2026-12-22, evening: documents only.** The owner had all code deleted; the documents with the business logic
-stay. The last commit that holds the code is `e045a8d` (`git show e045a8d:<path>`, or `git checkout e045a8d` to look around).
-
-- Gone: `backend/`, `legacy/rust`, `python/` (but for the descriptions of the services), `db/`, `deploy/`, the JSON contracts, the git hooks,
-  the CI workflows, Dependabot, the settings of the linters. With them `xtask`: no gate can be run.
-- The descriptions of the services that stood in `legacy/rust` are now in `docs/services/`.
-- The rules in `internal/ai/`, `.claude/` and `.codex/` still speak of `xtask`, Go, Python and the port. They were not changed:
-  removing or loosening a rule is the owner's decision, and `AGENTS.md` cannot be regenerated without `xtask`.
-- What comes next is the owner's to say. Everything below was written while the code was here and is kept as knowledge.
 
 ## What was checked on 2026-12-22, and what was not
 

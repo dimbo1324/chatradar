@@ -1,7 +1,7 @@
-# HomeDeck Server
+# chatradar
 
-A server for one owner, running 24/7 on a separate laptop (Windows + Docker Desktop, an NVIDIA card if there is
-one), that:
+A pet project in Go and Python, being written from scratch. The idea (called HomeDeck Server in the documents): a
+server for one owner, running on a laptop at home, that:
 
 1. **collects** chosen Telegram groups and channels in full, then follows new messages, edits and deletions:
    reading only, never writing to Telegram;
@@ -15,31 +15,46 @@ one), that:
 7. is **run from a Telegram bot** and a command line, `hdctl`;
 8. **comes back by itself** after the laptop is switched on, and catches up.
 
-> **State (2026-12-22): documents only.** The owner had the code removed; this repository keeps what the product is and
-> how it must behave. The Go, Rust and Python services, the database schema, the deployment and the machine-readable
-> contracts are in git history: commit `e045a8d` is the last one that holds them. Where a document names a source file,
-> a command or a test, look for it there.
+## Working on it
 
-## Services
+Needed: Go, [uv](https://docs.astral.sh/uv/), [just](https://just.systems) and golangci-lint.
 
-| Service       | Was in | Target | Does                                                                              |
-| ------------- | ------ | ------ | --------------------------------------------------------------------------------- |
-| `collector`   | Rust   | Go     | Downloads and follows the chats of `chats.toml` (only reads Telegram)             |
-| `indexer`     | Rust   | Go     | Archive → Postgres; emits message, media and link events                          |
-| `control-api` | Rust   | Go     | Settings, chats, collector commands, status, scheduler, wake-up, digests workflow |
-| `agent`       | Rust   | Go     | The answering loop, the tools, the MCP server                                     |
-| `analytics`   | Go     | Go     | Duplicates, discussions, streaming counters, trends, hot items                    |
-| `transcriber` | Go     | Go     | Voice, video notes and audio → text                                               |
-| `hdctl`       | Rust   | Go     | The command line over the control API                                             |
-| `enricher`    | Python | Python | Embeddings, relevance to the interests profile, topic clusters                    |
-| `vision`      | Python | Python | OCR, picture descriptions, text from PDF and DOCX                                 |
-| `linker`      | Python | Python | Pages, YouTube metadata and subtitles (isolated: no database)                     |
-| `bot`         | Python | Python | The owner's interface and the publisher of digests                                |
+```powershell
+just setup           # install the dependencies
+just check           # linters and tests
+just fmt             # format
+just go chatradar    # run a Go program from backend/cmd
+just py chatradar    # run a Python module
+```
+
+Go lives in `backend/`, Python in `python/`. What is there now is a placeholder that proves the tools work. AI
+assistants read [AGENTS.md](AGENTS.md), a page of notes.
+
+## The earlier implementation
+
+There was one, in Rust, Go and Python. It was removed on 2026-12-22 and is in git history up to `e045a8d`. The documents
+below describe it; they are a source of ideas, not a plan. Where one names a file, a command or a test, it means that code.
+
+### Its services
+
+| Service       | Does                                                                              |
+| ------------- | --------------------------------------------------------------------------------- |
+| `collector`   | Downloads and follows the chats of `chats.toml` (only reads Telegram)             |
+| `indexer`     | Archive → Postgres; emits message, media and link events                          |
+| `control-api` | Settings, chats, collector commands, status, scheduler, wake-up, digests workflow |
+| `agent`       | The answering loop, the tools, the MCP server                                     |
+| `analytics`   | Duplicates, discussions, streaming counters, trends, hot items                    |
+| `transcriber` | Voice, video notes and audio → text                                               |
+| `hdctl`       | The command line over the control API                                             |
+| `enricher`    | Embeddings, relevance to the interests profile, topic clusters                    |
+| `vision`      | OCR, picture descriptions, text from PDF and DOCX                                 |
+| `linker`      | Pages, YouTube metadata and subtitles (isolated: no database)                     |
+| `bot`         | The owner's interface and the publisher of digests                                |
 
 Infrastructure: NATS JetStream, Postgres 17 with pgvector, Valkey, LiteLLM, Ollama (optional), and for operations
 Uptime Kuma, Dozzle and a Docker socket proxy.
 
-## Documents
+### Its documents
 
 | Document                                                           | What it holds                                                    |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
@@ -58,11 +73,8 @@ Uptime Kuma, Dozzle and a Docker socket proxy.
 | [docs/services/](docs/services)                                    | What each service does, and the command line `hdctl`             |
 | [CHANGELOG.md](CHANGELOG.md)                                       | What changed, release by release                                 |
 
-Whoever builds the product continues in `internal/docs`: the roadmap, the state between sessions, the plan of the
-port, the decisions.
+`internal/` holds the roadmap, the decisions and the assistants' rules of that attempt; none of it is in force.
 
-## Licences
+## Licence
 
-Only MIT, Apache-2.0, BSD, PostgreSQL, ISC, Zlib, Unicode and similar in what is linked or imported; `xtask deny`
-checks it. Programs used as separate processes are allowed beside that: ffmpeg, CrispASR. Not used: PyMuPDF
-(AGPL), n8n, Redis ≥ 7.4.
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).

@@ -1,5 +1,8 @@
 # Engineering conventions: HomeDeck Server
 
+> **From the earlier implementation, not in force.** Kept for the owner's wishes for the product ("Owner requirements"
+> below) and as a source of ideas. The current notes are `AGENTS.md`.
+
 How code here is written. It applies to every service, Go or Python, and to every contributor, human or
 assistant. The product intent is the specification (`SPEC.md`), the shape of the running system is
 `architecture.md`, what must never break is `invariants.md`. The Rust code in `legacy/rust` is the frozen

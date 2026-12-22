@@ -4,5 +4,4 @@ HomeDeck Server reads private conversations through its owner's Telegram account
 vulnerability privately to the repository owner. Do not open a public issue, and do not put real
 messages, names, phone numbers, invitation links or keys into a report.
 
-What must never break is in `docs/invariants.md`; the rules for contributors and AI assistants are in
-`internal/ai/project/15-privacy-and-telegram.md`.
+What the design protects is described in `docs/invariants.md`.

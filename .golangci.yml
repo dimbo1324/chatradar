@@ -1,0 +1,12 @@
+# The standard set of linters, nothing stricter. Add more when you miss them.
+version: "2"
+
+linters:
+  default: standard
+
+formatters:
+  enable:
+    - goimports
+  settings:
+    goimports:
+      local-prefixes: [github.com/dimbo1324/chatradar]

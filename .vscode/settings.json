@@ -1,0 +1,8 @@
+{
+  "editor.formatOnSave": true,
+  "[go]": { "editor.defaultFormatter": "golang.go" },
+  "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" },
+  "python.defaultInterpreterPath": "${workspaceFolder}/python/.venv",
+  "python.testing.pytestEnabled": true,
+  "python.testing.cwd": "${workspaceFolder}/python"
+}
