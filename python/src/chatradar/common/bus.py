@@ -13,6 +13,7 @@ from nats.aio.client import Client
 from nats.aio.msg import Msg
 from nats.js import JetStreamContext
 from nats.js.api import AckPolicy, ConsumerConfig
+from nats.js.kv import KeyValue
 
 from chatradar.common.events import Event, Postpone, Retry
 
@@ -112,6 +113,10 @@ class Bus:
             await self.publish("evt.alert", payload)
         except (nats.errors.Error, TimeoutError):
             log.error("alert was not sent", extra={"code": code})
+
+    async def key_value(self, bucket: str) -> KeyValue:
+        """A bucket that the Go side has made. Raises while there is none."""
+        return await self._js.key_value(bucket)
 
     # Request-reply
 
