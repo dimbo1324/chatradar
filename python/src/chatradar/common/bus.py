@@ -159,8 +159,8 @@ class Bus:
     ) -> None:
         """Hands events to the handler until the service stops.
 
-        An event is acknowledged after the handler returned. After the last failed delivery `gave_up`
-        gets the event, to record the failure.
+        An event is acknowledged after the handler returned. After the last failed delivery
+        `gave_up` gets the event, to record the failure.
         """
         async with asyncio.TaskGroup() as group:
             for _ in range(workers):
@@ -194,7 +194,7 @@ class Bus:
     async def _subscribe(
         self, stream: str, subjects: list[str]
     ) -> JetStreamContext.PullSubscription | None:
-        """Creates the consumer when it is not there; waits for the stream, which the Go side makes."""
+        """Creates the consumer if needed; waits for the stream, which the Go side makes."""
         config = ConsumerConfig(
             durable_name=self.service,
             filter_subjects=subjects,
@@ -243,7 +243,7 @@ class Bus:
                 await message.in_progress()
 
     async def _postpone(self, message: Msg, event: Event, seconds: float) -> None:
-        """A fresh event waits as it is. One that was delivered before is replaced by a fresh copy, so
+        """A fresh event waits as it is. One delivered before is replaced by a fresh copy, so
         waiting never uses up the deliveries."""
         if event.attempt == 1:
             await message.nak(seconds)
