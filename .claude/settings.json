@@ -5,6 +5,22 @@
   },
   "permissions": {
     "allow": [
+      "Bash(git add *)",
+      "PowerShell(git add *)",
+      "Bash(git commit *)",
+      "PowerShell(git commit *)",
+      "Bash(git push origin main)",
+      "PowerShell(git push origin main)",
+      "Bash(git push -q origin main)",
+      "PowerShell(git push -q origin main)",
+      "Bash(just check)",
+      "PowerShell(just check)",
+      "Bash(just fmt)",
+      "PowerShell(just fmt)",
+      "Bash(go mod tidy)",
+      "PowerShell(go mod tidy)",
+      "Bash(uv lock *)",
+      "PowerShell(uv lock *)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
@@ -59,7 +75,6 @@
       "Bash(docker volume rm*)",
       "Bash(docker volume prune*)",
       "Bash(docker system prune*)",
-      "Bash(git push*)",
       "PowerShell(go get*)",
       "PowerShell(go install*)",
       "PowerShell(go env -w*)",
@@ -70,8 +85,7 @@
       "PowerShell(docker compose --profile setup*)",
       "PowerShell(docker volume rm*)",
       "PowerShell(docker volume prune*)",
-      "PowerShell(docker system prune*)",
-      "PowerShell(git push*)"
+      "PowerShell(docker system prune*)"
     ],
     "deny": [
       "Bash(git push --force*)",
