@@ -5,6 +5,7 @@ import logging
 
 from chatradar.common.documents import docx_text, pdf_text, plain_text
 from chatradar.common.events import Event, Retry
+from chatradar.common.gpu import GpuLock
 from chatradar.common.isolated import ParseError, run_isolated
 from chatradar.common.media import MediaFound, MediaResult
 from chatradar.common.paths import PathError, archive_file
@@ -24,6 +25,7 @@ class Vision:
         self._bus = runtime.bus
         self._settings = settings
         self._describer = Describer(settings)
+        self._card = GpuLock(runtime, settings.gpu_lock)
 
     async def handle(self, event: Event) -> None:
         media = MediaFound.model_validate(event.payload)
@@ -86,7 +88,7 @@ class Vision:
         if self._describer.enabled and is_little(text):
             jpeg = await run_isolated(small_jpeg, data, timeout=PARSE_SECONDS)
             try:
-                description = await self._describer.describe(jpeg)
+                description = await self._describe(jpeg)
                 model = f"tesseract+{self._describer.model}"
             except DescribeError as error:
                 if error.code == "model_unavailable" and attempt < 3:
@@ -96,6 +98,14 @@ class Vision:
         return MediaResult(
             sha256=sha256, status="done", text=text, description=description, model=model
         )
+
+    async def _describe(self, jpeg: bytes) -> str:
+        async with self._card.held():
+            try:
+                return await self._describer.describe(jpeg)
+            finally:
+                if self._card.enabled:
+                    await self._describer.unload()
 
 
 async def main(runtime: Runtime, settings: VisionSettings) -> None:

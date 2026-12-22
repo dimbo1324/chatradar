@@ -20,6 +20,13 @@ class TranscriberSettings(Settings):
     # Recordings longer than this wait for the night.
     transcribe_day_minutes: int = Field(default=20, ge=0)
     transcribe_night: str = "01:00-07:00"
+    # Take turns on the video card with the local model.
+    gpu_lock: bool = False
+
+    @property
+    def shares_card(self) -> bool:
+        """On the CPU there is nothing to take turns on."""
+        return self.gpu_lock and self.transcribe_device != "cpu"
 
     @field_validator("transcribe_night")
     @classmethod

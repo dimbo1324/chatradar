@@ -7,6 +7,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from chatradar.common.events import Event, Postpone, Retry
+from chatradar.common.gpu import GpuLock
 from chatradar.common.media import MediaFound, MediaResult
 from chatradar.common.paths import PathError, archive_file
 from chatradar.common.service import Runtime
@@ -25,6 +26,7 @@ class Transcriber:
         self._night = NightWindow.parse(settings.transcribe_night)
         self._day_seconds = settings.transcribe_day_minutes * 60
         self._whisper = Whisper(settings)
+        self._card = GpuLock(runtime, settings.shares_card)
 
     async def handle(self, event: Event) -> None:
         media = MediaFound.model_validate(event.payload)
@@ -39,11 +41,12 @@ class Transcriber:
                 raise Retry(error.code) from None
             await self._report(event, MediaResult.failed(media.sha256, error.code))
             return
-        started = time.monotonic()
         try:
-            text = await asyncio.to_thread(
-                self._whisper.transcribe, path, hinted_language(media.lang_hint)
-            )
+            async with self._card.held():
+                started = time.monotonic()
+                text = await asyncio.to_thread(
+                    self._whisper.transcribe, path, hinted_language(media.lang_hint)
+                )
         except UnreadableAudio:
             await self._report(event, MediaResult.failed(media.sha256, "unreadable"))
             return

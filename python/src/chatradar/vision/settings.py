@@ -15,3 +15,5 @@ class VisionSettings(Settings):
     local_llm_base_url: str = ""
     local_llm_model: str = ""
     local_llm_timeout: int = Field(default=180, ge=1)
+    # Take turns on the video card with the transcriber and the agent.
+    gpu_lock: bool = False

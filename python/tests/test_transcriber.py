@@ -1,10 +1,13 @@
 from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from chatradar.transcriber.night import NightWindow
-from chatradar.transcriber.whisper import hinted_language
+from chatradar.transcriber.settings import TranscriberSettings
+from chatradar.transcriber.whisper import UnreadableAudio, Whisper, hinted_language
 
 ZONE = ZoneInfo("America/Montevideo")
 
@@ -49,3 +52,62 @@ def test_language_hints() -> None:
     assert hinted_language("RU ") == "ru"
     assert hinted_language("") is None
     assert hinted_language("ru,es") is None
+
+
+class FakeModel:
+    """The part of a CTranslate2 model that moves it between the card and the ordinary memory."""
+
+    def __init__(self, *, busy: bool = False) -> None:
+        self.device = "cuda"
+        self.model_is_loaded = True
+        self.busy = busy
+
+    def load_model(self) -> None:
+        self.model_is_loaded = True
+
+    def unload_model(self, to_cpu: bool = False) -> None:
+        assert to_cpu
+        if not self.busy:
+            self.model_is_loaded = False
+
+
+def whisper_with(model: FakeModel, monkeypatch: pytest.MonkeyPatch, **settings: object) -> Whisper:
+    whisper = Whisper(TranscriberSettings(**settings))
+    whisper._model = SimpleNamespace(model=model)
+
+    def unreadable(path: Path, language: str | None) -> str:
+        raise UnreadableAudio
+
+    monkeypatch.setattr(whisper, "_transcribe", unreadable)
+    return whisper
+
+
+def test_a_shared_card_is_freed_after_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = FakeModel()
+    whisper = whisper_with(model, monkeypatch, gpu_lock=True)
+    with pytest.raises(UnreadableAudio):
+        whisper.transcribe(Path("a.ogg"), None)
+    assert not model.model_is_loaded and whisper._model is not None
+
+
+def test_a_model_that_does_not_move_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    whisper = whisper_with(FakeModel(busy=True), monkeypatch, gpu_lock=True)
+    with pytest.raises(UnreadableAudio):
+        whisper.transcribe(Path("a.ogg"), None)
+    assert whisper._model is None
+
+
+@pytest.mark.parametrize("settings", [{}, {"gpu_lock": True, "transcribe_device": "cpu"}])
+def test_the_model_stays_when_the_card_is_not_shared(
+    settings: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = FakeModel()
+    whisper = whisper_with(model, monkeypatch, **settings)
+    with pytest.raises(UnreadableAudio):
+        whisper.transcribe(Path("a.ogg"), None)
+    assert model.model_is_loaded
+
+
+def test_the_lock_is_off_by_default() -> None:
+    assert not TranscriberSettings.load({}).gpu_lock
+    assert TranscriberSettings.load({"CHATRADAR_GPU_LOCK": "true"}).gpu_lock

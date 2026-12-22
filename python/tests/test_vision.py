@@ -1,7 +1,13 @@
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 import pytest
 
+from chatradar.common.service import Runtime
 from chatradar.common.settings import SettingsError
-from chatradar.vision.describe import DescribeError, build_request, read_answer
+from chatradar.vision.app import Vision
+from chatradar.vision.describe import DescribeError, build_request, read_answer, unload_url
 from chatradar.vision.kinds import file_kind
 from chatradar.vision.picture import is_little
 from chatradar.vision.settings import VisionSettings
@@ -43,3 +49,49 @@ def test_answer_without_the_thoughts() -> None:
 def test_languages_are_checked() -> None:
     with pytest.raises(SettingsError):
         VisionSettings.load({"CHATRADAR_OCR_LANGS": "rus --psm 0"})
+
+
+@pytest.mark.parametrize(
+    "base",
+    ["http://ollama:11434/v1", "http://ollama:11434/v1/", "http://ollama:11434"],
+)
+def test_the_unload_request_goes_beside_v1(base: str) -> None:
+    assert unload_url(base) == "http://ollama:11434/api/generate"
+
+
+@pytest.mark.parametrize(
+    ("shared", "expected"),
+    [(True, ["take", "describe", "unload", "release"]), (False, ["describe"])],
+)
+def test_the_card_is_freed_before_the_lock(shared: bool, expected: list[str]) -> None:
+    steps: list[str] = []
+
+    class FakeLock:
+        enabled = shared
+
+        @asynccontextmanager
+        async def held(self) -> AsyncIterator[None]:
+            if shared:
+                steps.append("take")
+            try:
+                yield
+            finally:
+                if shared:
+                    steps.append("release")
+
+    class FakeDescriber:
+        async def describe(self, jpeg: bytes) -> str:
+            steps.append("describe")
+            raise DescribeError("model_refused")
+
+        async def unload(self) -> None:
+            steps.append("unload")
+
+    runtime = Runtime("vision")
+    runtime.bus = None
+    vision = Vision(runtime, VisionSettings(gpu_lock=shared))
+    vision._card = FakeLock()
+    vision._describer = FakeDescriber()
+    with pytest.raises(DescribeError):
+        asyncio.run(vision._describe(b"jpeg"))
+    assert steps == expected
