@@ -19,8 +19,9 @@ New-Item -ItemType Directory -Force C:/chatradar/archive    # the ARCHIVE_PATH f
 | `tg_api_id`, `tg_api_hash` | from <https://my.telegram.org>, "API development tools"                           |
 | `bot_token`              | from [@BotFather](https://t.me/BotFather)                                           |
 | `llm_api_key`            | the key of the cloud model; an empty file when there is none                        |
+| `llm2_api_key`, `llm3_api_key` | the keys of the spare cloud models; empty files when there are none          |
 
-All eight files must exist. The commands write them without the byte-order mark that `Out-File` would add. Run them
+All ten files must exist. The commands write them without the byte-order mark that `Out-File` would add. Run them
 once: Postgres remembers the password it was created with.
 
 ```powershell
@@ -40,7 +41,7 @@ Save-Secret postgres_password $password
 Save-Secret database_url "postgres://chatradar:$password@postgres:5432/chatradar?sslmode=disable"
 Save-Secret internal_token (New-Token)
 Save-Secret mcp_token (New-Token)
-foreach ($name in 'tg_api_id', 'tg_api_hash', 'bot_token', 'llm_api_key') { Save-Secret $name (Read-Host $name) }
+foreach ($name in 'tg_api_id', 'tg_api_hash', 'bot_token', 'llm_api_key', 'llm2_api_key', 'llm3_api_key') { Save-Secret $name (Read-Host $name) }
 ```
 
 ## 2. First start

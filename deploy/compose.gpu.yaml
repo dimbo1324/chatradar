@@ -8,7 +8,16 @@ x-gpu: &gpu
           count: all
           capabilities: [gpu]
 
+# With CHATRADAR_GPU_LOCK they take turns: the card holds one model at a time.
 services:
+  agent:
+    environment:
+      CHATRADAR_GPU_LOCK: "true"
+
+  vision:
+    environment:
+      CHATRADAR_GPU_LOCK: "true"
+
   ollama:
     deploy: *gpu
 
@@ -20,6 +29,7 @@ services:
         # What CTranslate2, the engine of faster-whisper, loads by name at run time.
         EXTRA_PACKAGES: nvidia-cublas-cu12 nvidia-cudnn-cu12==9.*
     environment:
+      CHATRADAR_GPU_LOCK: "true"
       CHATRADAR_TRANSCRIBE_DEVICE: cuda
       # Half the video memory of float16: 4 GB are shared with Ollama.
       CHATRADAR_TRANSCRIBE_COMPUTE_TYPE: ${CHATRADAR_TRANSCRIBE_COMPUTE_TYPE:-int8_float16}

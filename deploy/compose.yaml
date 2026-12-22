@@ -242,9 +242,16 @@ services:
       CHATRADAR_LLM_BASE_URL: ${CHATRADAR_LLM_BASE_URL:-}
       CHATRADAR_LLM_API_KEY_FILE: /run/secrets/llm_api_key
       CHATRADAR_LLM_MODEL: ${CHATRADAR_LLM_MODEL:-}
+      # When the first one fails or its limit is used up.
+      CHATRADAR_LLM2_BASE_URL: ${CHATRADAR_LLM2_BASE_URL:-}
+      CHATRADAR_LLM2_API_KEY_FILE: /run/secrets/llm2_api_key
+      CHATRADAR_LLM2_MODEL: ${CHATRADAR_LLM2_MODEL:-}
+      CHATRADAR_LLM3_BASE_URL: ${CHATRADAR_LLM3_BASE_URL:-}
+      CHATRADAR_LLM3_API_KEY_FILE: /run/secrets/llm3_api_key
+      CHATRADAR_LLM3_MODEL: ${CHATRADAR_LLM3_MODEL:-}
       CHATRADAR_LOCAL_LLM_BASE_URL: http://ollama:11434/v1
       CHATRADAR_LOCAL_LLM_MODEL: ${CHATRADAR_LOCAL_LLM_MODEL:-}
-    secrets: [database_url, internal_token, mcp_token, llm_api_key]
+    secrets: [database_url, internal_token, mcp_token, llm_api_key, llm2_api_key, llm3_api_key]
     networks: [core, egress]
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${AGENT_PORT:-8090}:8090"
@@ -408,6 +415,10 @@ secrets:
     file: ${SECRETS_DIR:-./secrets}/mcp_token
   llm_api_key:
     file: ${SECRETS_DIR:-./secrets}/llm_api_key
+  llm2_api_key:
+    file: ${SECRETS_DIR:-./secrets}/llm2_api_key
+  llm3_api_key:
+    file: ${SECRETS_DIR:-./secrets}/llm3_api_key
   tg_api_id:
     file: ${SECRETS_DIR:-./secrets}/tg_api_id
   tg_api_hash:

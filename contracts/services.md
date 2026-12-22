@@ -35,10 +35,13 @@ Every variable starts with `CHATRADAR_`. Any of them may be given as `<NAME>_FIL
 | `INTERNAL_TOKEN`                                | required                     | control-api, agent, collector, bot, `hdctl` |
 | `MCP_TOKEN`                                     | empty: MCP is off            | agent                                |
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`      | empty: no model              | agent (any OpenAI-compatible server) |
+| `LLM2_BASE_URL`, `LLM2_API_KEY`, `LLM2_MODEL`; the same with `LLM3_` | empty       | agent: the cloud models to go on with when the first one fails |
 | `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL`         | empty: no local model        | agent, vision (Ollama and the like)  |
 | `TG_API_ID`, `TG_API_HASH`, `TG_SESSION`        | required; `data/telegram.session` | collector                       |
 | `BOT_TOKEN`, `OWNER_IDS` (comma-separated)      | required                     | bot                                  |
 | `BOT_STATE_DIR`                                 | `data/bot`                   | bot: what is posted already          |
+| `GPU_LOCK`                                      | `false`                      | agent, transcriber, vision: take turns on the video card |
+| `BACKUP_DIR`, `BACKUP_KEEP`                     | empty: no backups; `14`      | control-api: where the dumps of Postgres go, how many stay |
 
 Tunables. In Docker only the ones marked * are passed on from `deploy/.env`; add the others to `deploy/compose.yaml`
 when they are needed.
@@ -77,6 +80,7 @@ the Python side waits for them.
 | `JOB`    | `job.analytics.run`                                                           | `{}`                                                                                         | control-api → analytics               |
 | `JOB`    | `job.topics.build`                                                            | `{period_from, period_to}`                                                                   | control-api → enricher                |
 | `JOB`    | `job.digest.build`                                                            | `{period_from, period_to, target}`                                                           | control-api, agent → agent            |
+| `JOB`    | `job.backup.run`                                                              | `{}`                                                                                         | control-api → control-api             |
 | `DIGEST` | `digest.draft`, `digest.publish`, `digest.rejected`, `digest.published`       | `{digest_id}`; `draft`: show it to the owner, `publish`: the owner approved, post it          | agent, control-api → bot              |
 | `ALERT`  | `evt.alert`                                                                   | `{level, code, text, details{}}`; `level`: `info`, `warning`, `critical`; `text` in Russian  | any → bot                             |
 
@@ -95,6 +99,22 @@ code (`timeout`, `too_large`, `blocked_address`), never a text from outside.
 Collector commands: `reload {}`, `pause {}`, `resume {}`, `recheck {chat_id, days}`, `dialogs {}` → `data: [{chat_id, title, username, kind}]`,
 `login.start {phone}`, `login.code {code}`, `login.password {password}` → `data: {step, problem, wait_seconds}` with `step`
 `code_sent`, `password_needed`, `signed_in` or `failed`, and `logout {}`.
+
+## The video card
+
+A card of 4 GB holds one model at a time. With `GPU_LOCK` on, whoever is about to use the card (the transcriber, vision
+and the agent with the local model) first takes the lock: the key `gpu` in the key-value bucket `locks` of JetStream.
+The Go services create the bucket: history 1, in memory, `TTL` 60 seconds.
+
+1. Take it with an atomic `create` of the key; the value is `{"owner": "transcriber", "token": "<random>"}`. When the
+   key exists, wait 2 seconds and try again.
+2. Every 20 seconds renew it: `update` with the last known revision. A holder that died loses it by the `TTL`.
+3. **Free the memory of the card**, then `delete` the key with the last known revision. The transcriber moves its model to
+   the ordinary memory; vision and the agent ask Ollama to unload: `POST /api/generate` with `{"model", "keep_alive": 0}`
+   at the root of `LOCAL_LLM_BASE_URL`, without `/v1`. A server that does not know this request is not an error.
+
+The agent holds the lock for one question or one digest item and gives up after 5 minutes of waiting; the others hold it for
+one file and wait as long as it takes. When NATS cannot renew the lock the work in hand goes on.
 
 `phase` is one of the archive's: `recover`, `head_backfill`, `catch_up`, `live`, `paused`, `no_access`.
 
@@ -134,6 +154,7 @@ JSON bodies, `Authorization: Bearer <INTERNAL_TOKEN>`, `X-Actor` (`tg:<id>`, `cl
 | `GET /v1/jobs`, `POST /v1/jobs/{name}/run`       | → `[Job]`, `{ok}`                                                          |
 | `PATCH /v1/jobs/{name}`                          | `{cron?, enabled?}` → `Job`                                                |
 | `GET /v1/media`                                  | → `[{type, status, count}]`                                                |
+| `GET /v1/backups`                                | → `[Backup]`, the newest first; `POST /v1/jobs/backup/run` makes one now   |
 | `GET /v1/interests`                              | → `[Interest]`                                                             |
 | `PUT /v1/interests/{name}`                       | `{description, positive[], negative[]}` → `Interest`                       |
 | `DELETE /v1/interests/{name}`                    | → `{ok}`                                                                   |
@@ -151,6 +172,7 @@ Interest {name, description, positive[], negative[]}
 Settings {digest_target, digest_mode, digest_top_n, digest_tags[]}
 Service  {name, alive, at, started_at, details{}}; `services[]` of the status, `at` is the last heartbeat
 Queue    {name, pending, failed}; `queues[]` of the status: media.<type>, link, outbox, events (failed, 7 days)
+Backup   {name, size, created_at}
 ```
 
 `collector` of the status is the payload of `evt.collector.status` and `at`, or `null`. `PATCH /v1/settings` needs
