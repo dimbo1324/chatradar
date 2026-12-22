@@ -199,8 +199,11 @@ services:
       CHATRADAR_AGENT_URL: http://agent:8090
       CHATRADAR_INTERNAL_TOKEN_FILE: /run/secrets/internal_token
       CHATRADAR_BOT_TOKEN_FILE: /run/secrets/bot_token
+      CHATRADAR_BOT_STATE_DIR: /data/bot
       CHATRADAR_OWNER_IDS: ${CHATRADAR_OWNER_IDS:-}
     secrets: [internal_token, bot_token]
+    volumes:
+      - bot-state:/data/bot
     networks: [core, egress]
     depends_on: *needs-nats
     mem_limit: 256m
@@ -387,6 +390,8 @@ volumes:
   postgres-data: {}
   # Full access to the Telegram account.
   telegram-session: {}
+  # Which parts of a digest are posted already, so that none is posted twice.
+  bot-state: {}
   # Models of the enricher and the transcriber, from Hugging Face.
   models: {}
   ollama-models: {}

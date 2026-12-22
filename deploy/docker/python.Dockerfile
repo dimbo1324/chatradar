@@ -37,7 +37,7 @@ RUN if [ -n "$SYSTEM_PACKAGES" ]; then \
     fi
 # A new volume takes over the owner of the folder it is mounted on.
 RUN useradd --uid 10001 --create-home app \
-    && install -d -o app -g app /data /data/session /data/models
+    && install -d -o app -g app /data /data/session /data/bot /data/models
 
 COPY --from=build /app/.venv /app/.venv
 ARG SERVICE

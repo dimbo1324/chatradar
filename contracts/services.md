@@ -38,6 +38,7 @@ Every variable starts with `CHATRADAR_`. Any of them may be given as `<NAME>_FIL
 | `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL`         | empty: no local model        | agent, vision (Ollama and the like)  |
 | `TG_API_ID`, `TG_API_HASH`, `TG_SESSION`        | required; `data/telegram.session` | collector                       |
 | `BOT_TOKEN`, `OWNER_IDS` (comma-separated)      | required                     | bot                                  |
+| `BOT_STATE_DIR`                                 | `data/bot`                   | bot: what is posted already          |
 
 Tunables. In Docker only the ones marked * are passed on from `deploy/.env`; add the others to `deploy/compose.yaml`
 when they are needed.
