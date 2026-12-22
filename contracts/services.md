@@ -100,6 +100,8 @@ Collector commands: `reload {}`, `pause {}`, `resume {}`, `recheck {chat_id, day
 `login.start {phone}`, `login.code {code}`, `login.password {password}` → `data: {step, problem, wait_seconds}` with `step`
 `code_sent`, `password_needed`, `signed_in` or `failed`, and `logout {}`.
 
+`phase` is one of the archive's: `recover`, `head_backfill`, `catch_up`, `live`, `paused`, `no_access`.
+
 ## The video card
 
 A card of 4 GB holds one model at a time. With `GPU_LOCK` on, whoever is about to use the card (the transcriber, vision
@@ -115,8 +117,6 @@ The Go services create the bucket: history 1, in memory, `TTL` 60 seconds.
 
 The agent holds the lock for one question or one digest item and gives up after 5 minutes of waiting; the others hold it for
 one file and wait as long as it takes. When NATS cannot renew the lock the work in hand goes on.
-
-`phase` is one of the archive's: `recover`, `head_backfill`, `catch_up`, `live`, `paused`, `no_access`.
 
 ## The archive
 
