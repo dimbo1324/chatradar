@@ -27,7 +27,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 # Alpine and not an empty image: its wget makes the health checks.
 FROM alpine:3.22
-RUN apk add --no-cache ca-certificates && adduser -D -H -u 10001 app
+# More Alpine packages, separated by spaces.
+ARG SYSTEM_PACKAGES=""
+RUN apk add --no-cache ca-certificates $SYSTEM_PACKAGES && adduser -D -H -u 10001 app
 COPY --from=build /out/ /usr/local/bin/
 USER app
 # A link to the program: ENTRYPOINT cannot use build arguments.

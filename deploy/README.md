@@ -6,8 +6,9 @@ With 16 GB of RAM give WSL about 11: `memory=11GB` under `[wsl2]` in `%USERPROFI
 ## 1. Settings and secrets
 
 ```powershell
-Copy-Item .env.example .env        # then edit it: ARCHIVE_PATH and CHATRADAR_OWNER_IDS at least
+Copy-Item .env.example .env        # then edit it: ARCHIVE_PATH, BACKUP_PATH and CHATRADAR_OWNER_IDS at least
 New-Item -ItemType Directory -Force C:/chatradar/archive    # the ARCHIVE_PATH from .env
+New-Item -ItemType Directory -Force C:/chatradar/backups    # the BACKUP_PATH from .env
 ```
 
 | File in `secrets/`       | What is in it                                                                       |
@@ -82,21 +83,31 @@ After a change in `.env` run `docker compose up -d`; after a change of a secret,
 
 ## 5. The database: dump and restore
 
-The archive is the source of truth, but the chats, settings, interests and digests are only in Postgres. The dump is
-made inside the container, because a PowerShell pipe spoils binary data.
+The archive is the source of truth, but the chats, settings, interests and digests are only in Postgres. So
+`control-api` makes a dump of the whole database every night at 03:00, or after the computer wakes up, into the folder
+`BACKUP_PATH`: `chatradar-20261222-060000.dump`, with the time in UTC. The newest 14 stay (`CHATRADAR_BACKUP_KEEP`), the
+older ones are removed; other files in the folder are not touched. When a dump fails, the bot tells.
 
 ```powershell
-docker compose exec postgres pg_dump -U chatradar -d chatradar -Fc -f /tmp/chatradar.dump
-docker compose cp postgres:/tmp/chatradar.dump "C:/chatradar/chatradar-$(Get-Date -Format yyyy-MM-dd).dump"
-docker compose exec postgres rm /tmp/chatradar.dump
+docker compose exec control-api hdctl backup now     # one more, in the background
+docker compose exec control-api hdctl backup list
+docker compose exec control-api hdctl jobs set backup "cron=30 4 * * *"    # another time; enabled=false switches it off
 ```
 
-A restore **replaces the whole database** with the dump:
+A dump on the same disk does not survive the disk: copy the folder to another one from time to time. The dumps hold the
+messages of other people, so keep the copies as private as the archive.
+
+```powershell
+robocopy C:\chatradar\backups E:\chatradar-backups chatradar-*.dump    # only the new ones; the old copies stay
+```
+
+A restore **replaces the whole database** with the dump, and what was changed after it is lost. Take the file from the
+folder; the search index is built anew, which takes a while:
 
 ```powershell
 docker compose stop
 docker compose up -d --wait postgres
-docker compose cp C:/chatradar/chatradar-2026-12-22.dump postgres:/tmp/chatradar.dump
+docker compose cp C:/chatradar/backups/chatradar-20261222-060000.dump postgres:/tmp/chatradar.dump
 docker compose exec postgres dropdb -U chatradar --if-exists chatradar
 docker compose exec postgres createdb -U chatradar chatradar
 docker compose exec postgres pg_restore -U chatradar -d chatradar --exit-on-error /tmp/chatradar.dump

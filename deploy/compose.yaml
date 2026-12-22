@@ -164,6 +164,8 @@ services:
         PROGRAM: control-api
         # docker compose exec control-api hdctl ...
         TOOLS: hdctl
+        # pg_dump for the backups, of the same major version as POSTGRES_IMAGE.
+        SYSTEM_PACKAGES: postgresql17-client
     environment:
       <<: *database-env
       CHATRADAR_LISTEN_ADDR: ":8080"
@@ -171,7 +173,13 @@ services:
       # For hdctl.
       CHATRADAR_CONTROL_API_URL: http://127.0.0.1:8080
       CHATRADAR_AGENT_URL: http://agent:8090
+      CHATRADAR_BACKUP_DIR: /data/backups
+      CHATRADAR_BACKUP_KEEP: ${CHATRADAR_BACKUP_KEEP:-}
     secrets: [database_url, internal_token]
+    volumes:
+      - type: bind
+        source: ${BACKUP_PATH:?set BACKUP_PATH in deploy/.env}
+        target: /data/backups
     networks: [core, published]
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${CONTROL_API_PORT:-8080}:8080"
