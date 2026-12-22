@@ -27,18 +27,21 @@ from chatradar.collector.records import delete_record
 from chatradar.collector.settings import CollectorSettings
 from chatradar.collector.state import StateUnreadable
 from chatradar.collector.worker import ChatEntry, ChatWorker, in_thread
-from chatradar.common.events import utc_now
+from chatradar.common.events import utc_now, utc_text
 from chatradar.common.http import ApiClient, ApiError
 from chatradar.common.service import Runtime
 
 log = logging.getLogger(__name__)
 
+# How often a chat is asked for new messages besides the updates.
 SYNC_SECONDS = 600
+PASS_SECONDS = 60
 FLUSH_SECONDS = 2
 LIST_SECONDS = 60
 STATUS_SECONDS = 10
 RETRY_ACCESS_SECONDS = 3600
 RETRY_SECONDS = 60
+RECHECK_CHECK_SECONDS = 300
 
 _CHATS = TypeAdapter(list[ChatEntry])
 
@@ -169,6 +172,8 @@ class Collector:
             await asyncio.sleep(5)
 
     async def _on_signed_out(self) -> None:
+        for worker in self._workers.values():
+            worker.fall_behind()
         await self._tell_once(
             "critical",
             "signed_out",
@@ -193,6 +198,7 @@ class Collector:
 
     async def _list_loop(self) -> None:
         while True:
+            self._reload.clear()
             try:
                 entries = _CHATS.validate_python(await self._control.call("GET", "/v1/chats") or [])
             except (ApiError, ValueError) as error:
@@ -202,7 +208,6 @@ class Collector:
                     atomic_write(
                         self._settings.state_dir / "chats.json", _CHATS.dump_json(entries, indent=2)
                     )
-            self._reload.clear()
             try:
                 await asyncio.wait_for(self._reload.wait(), LIST_SECONDS)
             except TimeoutError:
@@ -247,13 +252,13 @@ class Collector:
             for worker in list(self._workers.values()):
                 if not self._active:
                     break
-                if worker.entry.enabled and time.monotonic() >= worker.retry_at:
-                    if await self._guard(worker, lambda worker=worker: self._sync(worker)):
-                        worker.problem = ""
-            troubled = any(worker.problem for worker in self._workers.values())
+                now = time.monotonic()
+                # A chat in trouble must not make the healthy ones ask Telegram more often.
+                due = not worker.live or now >= worker.synced_at + SYNC_SECONDS
+                if worker.entry.enabled and due and now >= worker.retry_at:
+                    await self._guard(worker, lambda worker=worker: self._sync(worker))
             try:
-                timeout = RETRY_SECONDS if troubled else SYNC_SECONDS
-                await asyncio.wait_for(self._wake.wait(), timeout)
+                await asyncio.wait_for(self._wake.wait(), PASS_SECONDS)
             except TimeoutError:
                 continue
 
@@ -269,6 +274,7 @@ class Collector:
                 raise AccessError("duplicate")
             await worker.open()
         await worker.catch_up()
+        worker.synced_at = time.monotonic()
 
     def _on_update(self, kind: str, event: Any) -> None:
         """Called for every chat of the account; only the chats of the list are looked at."""
@@ -308,24 +314,31 @@ class Collector:
             await asyncio.sleep(1 if waiting and self._active else 10)
 
     async def _recheck_loop(self) -> None:
-        """Every day at the hour of the settings, and when a command asks for it."""
-        zone = ZoneInfo(self._settings.timezone)
+        """Every day after the hour of the settings, and when a command asks for it."""
         while True:
-            now = datetime.now(zone)
-            hour = self._settings.recheck_hour
-            planned = now.replace(hour=hour, minute=0, second=0, microsecond=0)
-            if planned <= now:
-                planned += timedelta(days=1)
             try:
-                chat_id, days = await asyncio.wait_for(
-                    self._rechecks.get(), planned.timestamp() - now.timestamp()
-                )
+                chat_id, days = await asyncio.wait_for(self._rechecks.get(), RECHECK_CHECK_SECONDS)
                 chosen = [worker] if (worker := self._worker_of(chat_id)) else []
             except TimeoutError:
-                chosen, days = list(self._workers.values()), self._settings.recheck_days
+                chosen, days = self._recheck_due(), self._settings.recheck_days
             for worker in chosen:
                 if self._active and worker.live:
                     await self._guard(worker, lambda worker=worker, days=days: worker.recheck(days))
+
+    def _recheck_due(self) -> list[ChatWorker]:
+        """The chats not rechecked since that hour last came. The server may have slept then."""
+        now = datetime.now(ZoneInfo(self._settings.timezone))
+        hour = now.replace(hour=self._settings.recheck_hour, minute=0, second=0, microsecond=0)
+        if hour > now:
+            hour -= timedelta(days=1)
+        due = []
+        for worker in self._workers.values():
+            if worker.archive and worker.live:
+                state = worker.archive.state
+                last = state.last_recheck_at or state.backfill.started_at or ""
+                if last < utc_text(hour):
+                    due.append(worker)
+        return due
 
     # Media
 
@@ -378,7 +391,7 @@ class Collector:
                 finally:
                     temporary.unlink(missing_ok=True)
             await worker.save_media(item.msg_id, name)
-        except (AccessError, SignedOut):
+        except (AccessError, SignedOut, ConnectionError):
             raise
         except Exception as error:
             again = self._queue.failed(item)

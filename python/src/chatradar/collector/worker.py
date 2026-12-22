@@ -59,6 +59,7 @@ class ChatWorker:
         # A short fixed code for the owner; empty when all is well.
         self.problem = ""
         self.retry_at = 0.0
+        self.synced_at = 0.0
         self._root = root
         self._gateway = gateway
         self._queue = queue
@@ -158,6 +159,7 @@ class ChatWorker:
                 records = self._map(page, info)
                 await in_thread(archive.append, records)
             self._ready = True
+            self.problem = ""
             await self._save_phase(archive)
         await self.flush()
 
@@ -206,7 +208,7 @@ class ChatWorker:
             return
         async with self._writing:
             archive = self.archive
-            if archive is None:
+            if archive is None or not self._ready:
                 return
             last_id = archive.state.last_id
             new, changes = dict(self._new), list(self._changes)
@@ -239,6 +241,9 @@ class ChatWorker:
             before = page[-1].id
         records = self._map(messages, info)
         async with self._writing:
+            if self.archive is not archive:
+                # Opened anew meanwhile: this step belongs to the old state.
+                return
             await in_thread(archive.merge_history, records, before, done)
             await self._save_phase(archive)
         log.info(
@@ -265,6 +270,8 @@ class ChatWorker:
         backfill = state.backfill
         oldest = 1 if backfill.done else backfill.oldest_done_id
         async with self._writing:
+            if self.archive is not archive:
+                return
             known = await in_thread(archive.known_since, utc_text(since))
             texts = {key: message.message or "" for key, message in found.items()}
             differences = compare(known, texts, oldest, newest)
@@ -291,7 +298,6 @@ class ChatWorker:
     # Media
 
     async def save_media(self, msg_id: int, file: str) -> None:
-        info, archive = self._known_info(), self._opened()
-        record = media_saved_record(info.chat_id, msg_id, file, utc_now())
+        record = media_saved_record(self._known_info().chat_id, msg_id, file, utc_now())
         async with self._writing:
-            await in_thread(archive.append, [record])
+            await in_thread(self._opened().append, [record])

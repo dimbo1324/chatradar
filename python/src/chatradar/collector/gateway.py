@@ -150,8 +150,12 @@ class Gateway:
             client.add_event_handler(self._handler(kind), builder)
         await client.connect()
         self._client = client
-        if await client.is_user_authorized():
-            await self._welcome()
+        try:
+            if await client.is_user_authorized():
+                await self._welcome()
+        except BaseException:
+            await self.close()
+            raise
 
     def _handler(self, kind: str) -> Callable[[Any], Awaitable[None]]:
         async def handle(event: Any) -> None:
