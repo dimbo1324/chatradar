@@ -39,15 +39,15 @@ type Features struct {
 
 // Item is a discussion, named by its first message, or a single post.
 type Item struct {
-	Rank      int      `json:"rank"`
-	ChatID    int64    `json:"chat_id"`
-	ChatTitle string   `json:"chat_title"`
-	MsgID     int64    `json:"msg_id"`
+	Rank      int       `json:"rank"`
+	ChatID    int64     `json:"chat_id"`
+	ChatTitle string    `json:"chat_title"`
+	MsgID     int64     `json:"msg_id"`
 	Date      time.Time `json:"date"`
-	Link      string   `json:"link"`
-	Title     string   `json:"title"`
-	Score     float64  `json:"score"`
-	Features  Features `json:"features"`
+	Link      string    `json:"link"`
+	Title     string    `json:"title"`
+	Score     float64   `json:"score"`
+	Features  Features  `json:"features"`
 
 	Public    bool `json:"-"` // The chat has an address everybody can open.
 	LocalOnly bool `json:"-"`
