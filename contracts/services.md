@@ -29,7 +29,7 @@ Every variable starts with `CHATRADAR_`. Any of them may be given as `<NAME>_FIL
 | `NATS_URL`                                      | `nats://localhost:4222`      | all but `hdctl`                      |
 | `DATABASE_URL`                                  | required                     | Go services, `enricher`              |
 | `ARCHIVE_DIR`                                   | `data/archive`               | collector, indexer, media workers    |
-| `TIMEZONE`                                      | `America/Montevideo`         | Go services, collector, bot          |
+| `TIMEZONE`                                      | `America/Montevideo`         | Go services, collector, transcriber, bot |
 | `LISTEN_ADDR`                                   | `:8080` (`:8090` for agent)  | control-api, agent                   |
 | `CONTROL_API_URL`, `AGENT_URL`                  | `http://localhost:8080/8090` | collector, bot, `hdctl`              |
 | `INTERNAL_TOKEN`                                | required                     | control-api, agent, collector, bot, `hdctl` |
@@ -38,6 +38,20 @@ Every variable starts with `CHATRADAR_`. Any of them may be given as `<NAME>_FIL
 | `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL`         | empty: no local model        | agent, vision (Ollama and the like)  |
 | `TG_API_ID`, `TG_API_HASH`, `TG_SESSION`        | required; `data/telegram.session` | collector                       |
 | `BOT_TOKEN`, `OWNER_IDS` (comma-separated)      | required                     | bot                                  |
+
+Tunables. In Docker only the ones marked * are passed on from `deploy/.env`; add the others to `deploy/compose.yaml`
+when they are needed.
+
+| Variable                                                                       | Default                                  | Who         |
+| ------------------------------------------------------------------------------ | ---------------------------------------- | ----------- |
+| `MEDIA_TYPES`*, `MEDIA_MAX_MB`*, `MEDIA_MIN_FREE_GB`*                          | all five types, `20`, `5`                | collector   |
+| `TG_PAUSE` (s), `ARCHIVE_PART_MB`, `RECHECK_DAYS`, `RECHECK_HOUR`              | `1`, `20`, `7`, `4`                      | collector   |
+| `EMBED_THREADS`*, `EMBED_MODEL`, `EMBED_DEVICE`, `EMBED_MAX_TOKENS`            | `0`: PyTorch decides, `BAAI/bge-m3`, `cpu`, `1024` | enricher |
+| `RELEVANCE_DAYS`, `TOPICS_MAX_MESSAGES`                                        | `30`, `10000`                            | enricher    |
+| `TRANSCRIBE_MODEL`*, `TRANSCRIBE_DEVICE`, `TRANSCRIBE_COMPUTE_TYPE`*, `TRANSCRIBE_THREADS` | `large-v3-turbo`, `auto`, `auto`, `0` | transcriber |
+| `TRANSCRIBE_DAY_MINUTES`*, `TRANSCRIBE_NIGHT`*                                 | `20`, `01:00-07:00`                      | transcriber |
+| `OCR_LANGS`, `OCR_TIMEOUT` (s), `VISION_MAX_MB`, `LOCAL_LLM_TIMEOUT` (s)       | `rus+spa+eng`, `60`, `25`, `180`         | vision      |
+| `LINKER_WORKERS`, `LINKER_MAX_MB`, `LINKER_TIMEOUT` (s), `LINKER_HOST_INTERVAL` (s) | `3`, `5`, `15`, `2`                 | linker      |
 
 ## Events (NATS JetStream)
 
