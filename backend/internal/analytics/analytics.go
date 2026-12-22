@@ -39,7 +39,7 @@ func (a *Analytics) HandleMessages(ctx context.Context, e event.Envelope) error 
 	}
 	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO analytics_dirty (chat_id, day)
-			SELECT DISTINCT chat_id, (date AT TIME ZONE $3)::date FROM messages WHERE chat_id = $1 AND msg_id = ANY($2)
+			SELECT DISTINCT chat_id, (date AT TIME ZONE $3::text)::date FROM messages WHERE chat_id = $1 AND msg_id = ANY($2)
 			ON CONFLICT DO NOTHING`, m.ChatID, m.MsgIDs, a.loc.String())
 		if err != nil {
 			return fmt.Errorf("mark days: %w", err)

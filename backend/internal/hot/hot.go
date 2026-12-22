@@ -43,6 +43,7 @@ type Item struct {
 	ChatID    int64    `json:"chat_id"`
 	ChatTitle string   `json:"chat_title"`
 	MsgID     int64    `json:"msg_id"`
+	Date      time.Time `json:"date"`
 	Link      string   `json:"link"`
 	Title     string   `json:"title"`
 	Score     float64  `json:"score"`
@@ -131,7 +132,7 @@ func candidates(ctx context.Context, db store.DB, q Query) ([]Item, error) {
 				SELECT 1 FROM duplicates d WHERE d.chat_id = p.chat_id AND d.msg_id = p.msg_id)
 			ORDER BY forwards + reactions DESC, views DESC LIMIT 500)
 		)
-		SELECT g.chat_id, a.title, g.root_id, coalesce(m.link, ''), left(concat_ws(' ', m.text, m.media_text), 1000),
+		SELECT g.chat_id, a.title, g.root_id, m.date, coalesce(m.link, ''), left(concat_ws(' ', m.text, m.media_text), 1000),
 			g.msgs, g.authors, g.replies, g.views, g.forwards, g.reactions,
 			1 + (SELECT count(DISTINCT d.chat_id) FROM duplicates d
 				WHERE d.first_chat_id = g.chat_id AND d.first_msg_id = g.root_id AND d.chat_id <> g.chat_id),
@@ -149,7 +150,7 @@ func candidates(ctx context.Context, db store.DB, q Query) ([]Item, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Item, error) {
 		var i Item
 		f := &i.Features
-		err := row.Scan(&i.ChatID, &i.ChatTitle, &i.MsgID, &i.Link, &i.Title, &f.Msgs, &f.Authors, &f.Replies,
+		err := row.Scan(&i.ChatID, &i.ChatTitle, &i.MsgID, &i.Date, &i.Link, &i.Title, &f.Msgs, &f.Authors, &f.Replies,
 			&f.Views, &f.Forwards, &f.Reactions, &f.Chats, &f.Relevance, &i.Public, &i.LocalOnly, &i.topicID)
 		return i, err
 	})
