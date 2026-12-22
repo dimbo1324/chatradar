@@ -86,10 +86,15 @@ class FakeBus:
         return self.bucket
 
 
-def make(bucket: FakeBucket, *, missing: int = 0, renew: float = NEVER) -> tuple[GpuLock, Runtime]:
+def make(
+    bucket: FakeBucket, *, missing: int = 0, renew: float = NEVER, pause: float = 0
+) -> tuple[GpuLock, Runtime]:
     runtime = Runtime("transcriber")
     runtime.bus = FakeBus(bucket, missing)
-    return GpuLock(runtime, True, retry_seconds=TICK, renew_seconds=renew), runtime
+    lock = GpuLock(
+        runtime, True, retry_seconds=TICK, renew_seconds=renew, pause_seconds=pause
+    )
+    return lock, runtime
 
 
 async def until(condition: Callable[[], bool]) -> None:
@@ -143,6 +148,27 @@ def test_waits_for_the_other_holder() -> None:
         bucket.write(None)
         await working
         assert entered.is_set() and bucket.value is None
+
+    asyncio.run(scenario())
+
+
+def test_lets_the_others_go_first_after_a_release() -> None:
+    async def scenario() -> None:
+        bucket = FakeBucket()
+        lock, runtime = make(bucket, pause=NEVER)
+        async with lock.held():
+            pass
+
+        async def again() -> None:
+            async with lock.held():
+                raise AssertionError("too early")
+
+        working = asyncio.create_task(again())
+        await asyncio.sleep(TICK * 5)
+        runtime.stop.set()
+        with pytest.raises(Postpone):
+            await working
+        assert bucket.tries == 1
 
     asyncio.run(scenario())
 

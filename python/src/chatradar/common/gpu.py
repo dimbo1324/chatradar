@@ -6,6 +6,7 @@ The lock is a key in a bucket of NATS, see "The video card" in contracts/service
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
@@ -23,6 +24,8 @@ BUCKET = "locks"
 KEY = "gpu"
 RETRY_SECONDS = 2
 RENEW_SECONDS = 20
+# A little longer than the others wait between two tries.
+PAUSE_SECONDS = 3
 
 
 @dataclass
@@ -57,11 +60,14 @@ class GpuLock:
         *,
         retry_seconds: float = RETRY_SECONDS,
         renew_seconds: float = RENEW_SECONDS,
+        pause_seconds: float = PAUSE_SECONDS,
     ) -> None:
         self.enabled = enabled
         self._runtime = runtime
         self._retry_seconds = retry_seconds
         self._renew_seconds = renew_seconds
+        self._pause_seconds = pause_seconds
+        self._not_before = 0.0
 
     @asynccontextmanager
     async def held(self) -> AsyncIterator[None]:
@@ -89,8 +95,13 @@ class GpuLock:
             # card. The key is left to its TTL then.
             if not cancelled:
                 await self._release(lease)
+                self._not_before = time.monotonic() + self._pause_seconds
 
     async def _take(self) -> _Lease:
+        # With a queue of files this service would take the card again before anybody else looks.
+        pause = self._not_before - time.monotonic()
+        if pause > 0:
+            await self._runtime.sleep(pause)
         value = json.dumps({"owner": self._runtime.service, "token": new_id()}).encode()
         lease: _Lease | None = None
         waiting = False

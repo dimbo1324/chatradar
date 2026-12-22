@@ -116,7 +116,8 @@ The Go services create the bucket: history 1, `TTL` 60 seconds.
    at the root of `LOCAL_LLM_BASE_URL`, without `/v1`. A server that does not know this request is not an error.
 
 The agent holds the lock for one question or one digest item and gives up after 3 minutes of waiting; the others hold it for
-one file and wait as long as it takes. When NATS cannot renew the lock the work in hand goes on.
+one file, wait as long as it takes, and leave the card alone for 3 seconds after each file: otherwise a queue of files would
+never let the agent in. When NATS cannot renew the lock the work in hand goes on.
 
 ## The archive
 

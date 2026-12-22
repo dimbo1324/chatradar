@@ -15,9 +15,9 @@ const (
 	maxWait      = 3 * time.Minute // For the video card. The bot gives up after five.
 )
 
-// Errors the owner can understand.
+// Errors the owner can understand. ErrBusy: the local model did not get the video card.
 var (
-	ErrBusy = errors.New("видеокарта занята другой работой, попробуйте позже") // The local model did not get the video card.
+	ErrBusy = errors.New("видеокарта занята другой работой, попробуйте позже")
 	ErrDown = errors.New("модели не отвечают, попробуйте позже")
 )
 
