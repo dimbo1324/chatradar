@@ -7,7 +7,7 @@
 ARG PYTHON_VERSION=3.12
 ARG PLAYWRIGHT_VERSION=v1.66.1-noble
 
-FROM ghcr.io/astral-sh/uv:0.13 AS uv
+FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
 FROM python:${PYTHON_VERSION}-slim AS base
 COPY --from=uv /uv /usr/local/bin/uv
