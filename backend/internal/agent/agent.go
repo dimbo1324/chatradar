@@ -71,11 +71,12 @@ func (a *Agent) Ask(ctx context.Context, q Question) (Answer, error) {
 	if err != nil {
 		return Answer{}, err
 	}
-	model, err := a.Models.Pick(private)
+	talk, err := a.Models.Open(private)
 	if err != nil {
 		return Answer{}, err
 	}
-	caller := tools.Caller{Chats: q.Chats, SkipLocal: model != a.Models.Local}
+	defer talk.Close()
+	caller := tools.Caller{Chats: q.Chats, SkipLocal: !talk.OnlyLocal()}
 
 	now := time.Now().In(a.Loc)
 	question := q.Question
@@ -101,7 +102,7 @@ func (a *Agent) Ask(ctx context.Context, q Question) (Answer, error) {
 				Role: "user", Content: "Answer now with what you have found, with the marks of the messages.",
 			})
 		}
-		reply, err := model.Chat(ctx, request)
+		reply, err := talk.Chat(ctx, request)
 		if err != nil {
 			return Answer{}, err
 		}
@@ -133,12 +134,12 @@ func (a *Agent) Ask(ctx context.Context, q Question) (Answer, error) {
 		if body == "" {
 			return Answer{}, ErrNoAnswer
 		}
-		answer := Answer{Answer: body, Citations: citations, Model: model.Model}
+		answer := Answer{Answer: body, Citations: citations, Model: talk.Model()}
 		if answer.ID, err = a.save(ctx, q.Question, answer); err != nil {
 			return Answer{}, err
 		}
 		a.Log.Info("question answered", "answer_id", answer.ID, "steps", step, "tool_calls", calls,
-			"citations", len(citations), "model", model.Model, "took_ms", time.Since(started).Milliseconds())
+			"citations", len(citations), "model", talk.Model(), "took_ms", time.Since(started).Milliseconds())
 		return answer, nil
 	}
 	return Answer{}, ErrNoAnswer

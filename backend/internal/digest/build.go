@@ -64,7 +64,7 @@ func (b *Builder) build(ctx context.Context, job event.PeriodJob) error {
 	if job.Target == "" {
 		job.Target = set.DigestTarget
 	}
-	if b.Models.Cloud == nil && b.Models.Local == nil {
+	if len(b.Models.Cloud) == 0 && b.Models.Local == nil {
 		return llm.ErrNoModel
 	}
 	candidates, err := hot.Find(ctx, b.DB, hot.Query{
@@ -81,11 +81,12 @@ func (b *Builder) build(ctx context.Context, job event.PeriodJob) error {
 		if len(d.Items) == set.DigestTopN {
 			break
 		}
-		model, err := b.Models.Pick(c.LocalOnly)
+		talk, err := b.Models.Open(c.LocalOnly)
 		if err != nil {
 			continue
 		}
-		item, err := b.item(ctx, model, c)
+		item, err := b.item(ctx, talk, c)
+		talk.Close()
 		if err != nil {
 			b.Log.Warn("digest item failed", "chat_id", c.ChatID, "msg_id", c.MsgID, "error", err)
 			failed = err
@@ -95,7 +96,7 @@ func (b *Builder) build(ctx context.Context, job event.PeriodJob) error {
 			continue
 		}
 		d.Items = append(d.Items, item)
-		d.Model = model.Model
+		d.Model = talk.Model()
 	}
 	if len(d.Items) == 0 {
 		if failed != nil {
@@ -114,7 +115,7 @@ func (b *Builder) build(ctx context.Context, job event.PeriodJob) error {
 	return nil
 }
 
-func (b *Builder) item(ctx context.Context, model *llm.Client, c hot.Item) (Item, error) {
+func (b *Builder) item(ctx context.Context, talk *llm.Talk, c hot.Item) (Item, error) {
 	// The first message, then the ones people reacted to and the fuller ones, in the order of the talk.
 	rows, err := b.DB.Query(ctx, `
 		SELECT body FROM (
@@ -139,7 +140,7 @@ func (b *Builder) item(ctx context.Context, model *llm.Client, c hot.Item) (Item
 		Title string `json:"title"`
 		Text  string `json:"text"`
 	}
-	err = model.ChatJSON(ctx, []llm.Message{
+	err = talk.ChatJSON(ctx, []llm.Message{
 		{Role: "system", Content: instructions},
 		{Role: "user", Content: prompt.String()},
 	}, &out)

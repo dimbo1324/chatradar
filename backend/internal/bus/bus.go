@@ -35,6 +35,7 @@ type Bus struct {
 	log     *slog.Logger
 	nc      *nats.Conn
 	js      jetstream.JetStream
+	locks   jetstream.KeyValue
 
 	// OnDead receives the events that failed every delivery.
 	OnDead func(ctx context.Context, subject string, data []byte, cause error)
@@ -80,6 +81,11 @@ func (b *Bus) ensureStreams(ctx context.Context) error {
 			return fmt.Errorf("stream %s: %w", cfg.Name, err)
 		}
 	}
+	locks, err := b.js.CreateOrUpdateKeyValue(ctx, lockConfig)
+	if err != nil {
+		return fmt.Errorf("bucket %s: %w", lockBucket, err)
+	}
+	b.locks = locks
 	return nil
 }
 

@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -98,6 +99,11 @@ func explain(err error) error {
 		return web.BadRequest(mistake.Message)
 	case errors.Is(err, tools.ErrUnknown):
 		return web.NotFound(err.Error())
+	case errors.Is(err, llm.ErrBusy):
+		return web.Unavailable(llm.ErrBusy.Error())
+	case errors.Is(err, llm.ErrDown):
+		slog.Warn("no model answered", "error", err)
+		return web.Unavailable(llm.ErrDown.Error())
 	case errors.Is(err, llm.ErrNoModel), errors.Is(err, ErrNoAnswer):
 		return web.Unavailable(err.Error())
 	}

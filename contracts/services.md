@@ -106,7 +106,7 @@ Collector commands: `reload {}`, `pause {}`, `resume {}`, `recheck {chat_id, day
 
 A card of 4 GB holds one model at a time. With `GPU_LOCK` on, whoever is about to use the card (the transcriber, vision
 and the agent with the local model) first takes the lock: the key `gpu` in the key-value bucket `locks` of JetStream.
-The Go services create the bucket: history 1, in memory, `TTL` 60 seconds.
+The Go services create the bucket: history 1, `TTL` 60 seconds.
 
 1. Take it with an atomic `create` of the key; the value is `{"owner": "transcriber", "token": "<random>"}`. When the
    key exists, wait 2 seconds and try again.
@@ -115,7 +115,7 @@ The Go services create the bucket: history 1, in memory, `TTL` 60 seconds.
    the ordinary memory; vision and the agent ask Ollama to unload: `POST /api/generate` with `{"model", "keep_alive": 0}`
    at the root of `LOCAL_LLM_BASE_URL`, without `/v1`. A server that does not know this request is not an error.
 
-The agent holds the lock for one question or one digest item and gives up after 5 minutes of waiting; the others hold it for
+The agent holds the lock for one question or one digest item and gives up after 3 minutes of waiting; the others hold it for
 one file and wait as long as it takes. When NATS cannot renew the lock the work in hand goes on.
 
 ## The archive

@@ -24,8 +24,12 @@ func main() {
 			addr     = app.Env.String("LISTEN_ADDR", ":8090")
 			token    = app.Env.Required("INTERNAL_TOKEN")
 			mcpToken = app.Env.String("MCP_TOKEN", "")
-			models   = llm.FromEnv(app.Env)
+			card     llm.Lock
 		)
+		if app.Env.Bool("GPU_LOCK", false) {
+			card = func(ctx context.Context) (func(), error) { return app.Bus.Lock(ctx, bus.GPU) }
+		}
+		models := llm.FromEnv(app.Env, card)
 		if err := app.Env.Err(); err != nil {
 			return err
 		}

@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/dimbo1324/chatradar/backend/internal/config"
@@ -21,23 +23,37 @@ type Client struct {
 	key     string
 	Model   string
 	http    *http.Client
+
+	lock      Lock         // Taken before the model is used, when it is not nil.
+	restUntil atomic.Int64 // Unix time in nanoseconds: until then other models are asked first.
 }
 
-// Models are the two models of the server. Either may be nil.
+// Lock waits for the right to use the video card. unlock gives it back.
+type Lock func(ctx context.Context) (unlock func(), err error)
+
+// Models are the models of the server. Cloud is in the order of preference and may be empty, Local may be nil.
 type Models struct {
-	Cloud *Client
+	Cloud []*Client
 	Local *Client
 }
 
 // ErrNoModel means that no model may do the job: none is set up, or the chat allows only a local one.
 var ErrNoModel = errors.New("нет подходящей модели: задайте CHATRADAR_LLM_* или CHATRADAR_LOCAL_LLM_*")
 
-// FromEnv reads the settings of both models.
-func FromEnv(env *config.Env) Models {
-	return Models{
-		Cloud: newClient(env.String("LLM_BASE_URL", ""), env.String("LLM_API_KEY", ""), env.String("LLM_MODEL", "")),
-		Local: newClient(env.String("LOCAL_LLM_BASE_URL", ""), "", env.String("LOCAL_LLM_MODEL", "")),
+// FromEnv reads the settings of the models. card is the lock on the video card, nil when the local model does not
+// share it.
+func FromEnv(env *config.Env, card Lock) Models {
+	var m Models
+	for _, name := range []string{"LLM", "LLM2", "LLM3"} {
+		c := newClient(env.String(name+"_BASE_URL", ""), env.String(name+"_API_KEY", ""), env.String(name+"_MODEL", ""))
+		if c != nil {
+			m.Cloud = append(m.Cloud, c)
+		}
 	}
+	if m.Local = newClient(env.String("LOCAL_LLM_BASE_URL", ""), "", env.String("LOCAL_LLM_MODEL", "")); m.Local != nil {
+		m.Local.lock = card
+	}
+	return m
 }
 
 func newClient(baseURL, key, model string) *Client {
@@ -48,17 +64,6 @@ func newClient(baseURL, key, model string) *Client {
 		baseURL: strings.TrimRight(baseURL, "/"), key: key, Model: model,
 		http: &http.Client{Timeout: 5 * time.Minute},
 	}
-}
-
-// Pick returns the model for a job. A private job goes to the local model or to none.
-func (m Models) Pick(private bool) (*Client, error) {
-	switch {
-	case !private && m.Cloud != nil:
-		return m.Cloud, nil
-	case m.Local != nil:
-		return m.Local, nil
-	}
-	return nil, ErrNoModel
 }
 
 // Message is one turn of a conversation.
@@ -93,8 +98,52 @@ type Request struct {
 	JSON     bool // The answer must be one JSON object.
 }
 
-// Chat calls the model, once more when the server is busy.
-func (c *Client) Chat(ctx context.Context, r Request) (Message, error) {
+// failure is an answer that is not one. It never holds the body: that may quote the request, with the messages in it.
+type failure struct {
+	model  string
+	status int           // 0: no answer at all.
+	wait   time.Duration // What the server asked to wait.
+	cause  error
+}
+
+func (f *failure) Error() string {
+	if f.cause != nil {
+		return fmt.Sprintf("model %s: %v", f.model, f.cause)
+	}
+	return fmt.Sprintf("model %s answered %d", f.model, f.status)
+}
+
+func (f *failure) Unwrap() error { return f.cause }
+
+// temporary tells whether the same request may succeed a little later.
+func (f *failure) temporary() bool {
+	return f.status == 0 || f.status == http.StatusTooManyRequests || f.status >= 500
+}
+
+func (c *Client) resting() bool { return time.Now().UnixNano() < c.restUntil.Load() }
+
+// rest keeps a model that failed out of the way for a while, so that not every question has to wait for it.
+func (c *Client) rest(err error) {
+	var f *failure
+	if !errors.As(err, &f) {
+		return
+	}
+	pause := time.Duration(0)
+	switch {
+	case f.status == http.StatusTooManyRequests:
+		pause = min(max(f.wait, time.Minute), time.Hour)
+	case f.temporary():
+		pause = time.Minute
+	case f.status == http.StatusUnauthorized, f.status == http.StatusPaymentRequired,
+		f.status == http.StatusForbidden, f.status == http.StatusNotFound:
+		pause = 10 * time.Minute // The key or the name of the model: nothing that passes by itself.
+	}
+	if pause > 0 {
+		c.restUntil.Store(time.Now().Add(pause).UnixNano())
+	}
+}
+
+func (c *Client) chat(ctx context.Context, r Request, attempts int) (Message, error) {
 	type function struct {
 		Type     string `json:"type"`
 		Function Tool   `json:"function"`
@@ -115,9 +164,12 @@ func (c *Client) Chat(ctx context.Context, r Request) (Message, error) {
 		return Message{}, err
 	}
 	for attempt := 1; ; attempt++ {
-		msg, retry, err := c.send(ctx, data)
-		if err == nil || !retry || attempt == 3 {
-			return msg, err
+		msg, failed := c.send(ctx, data)
+		if failed == nil {
+			return msg, nil
+		}
+		if attempt >= attempts || !failed.temporary() {
+			return Message{}, failed
 		}
 		select {
 		case <-ctx.Done():
@@ -127,10 +179,10 @@ func (c *Client) Chat(ctx context.Context, r Request) (Message, error) {
 	}
 }
 
-func (c *Client) send(ctx context.Context, data []byte) (msg Message, retry bool, err error) {
+func (c *Client) send(ctx context.Context, data []byte) (Message, *failure) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/chat/completions", bytes.NewReader(data))
 	if err != nil {
-		return Message{}, false, err
+		return Message{}, &failure{model: c.Model, cause: err}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if c.key != "" {
@@ -138,17 +190,18 @@ func (c *Client) send(ctx context.Context, data []byte) (msg Message, retry bool
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return Message{}, true, fmt.Errorf("model %s: %w", c.Model, err)
+		return Message{}, &failure{model: c.Model, cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	reply, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return Message{}, true, fmt.Errorf("model %s: %w", c.Model, err)
+		return Message{}, &failure{model: c.Model, cause: err}
 	}
 	if resp.StatusCode != http.StatusOK {
-		// The body of an error may quote the request, with the messages in it.
-		retry = resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
-		return Message{}, retry, fmt.Errorf("model %s answered %d", c.Model, resp.StatusCode)
+		seconds, _ := strconv.Atoi(resp.Header.Get("Retry-After")) // Or a date: then it is 0.
+		return Message{}, &failure{
+			model: c.Model, status: resp.StatusCode, wait: time.Duration(seconds) * time.Second,
+		}
 	}
 	var out struct {
 		Choices []struct {
@@ -156,21 +209,31 @@ func (c *Client) send(ctx context.Context, data []byte) (msg Message, retry bool
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(reply, &out); err != nil || len(out.Choices) == 0 {
-		return Message{}, false, fmt.Errorf("model %s: unreadable answer", c.Model)
+		return Message{}, &failure{model: c.Model, status: resp.StatusCode, cause: errors.New("unreadable answer")}
 	}
-	return out.Choices[0].Message, false, nil
+	return out.Choices[0].Message, nil
 }
 
-// ChatJSON asks for a JSON object and reads it into out.
-func (c *Client) ChatJSON(ctx context.Context, messages []Message, out any) error {
-	msg, err := c.Chat(ctx, Request{Messages: messages, JSON: true})
+// unload frees the video card. Only Ollama knows this request, and a failure means no more than a slower neighbour.
+func (c *Client) unload() {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	data, err := json.Marshal(map[string]any{"model": c.Model, "keep_alive": 0})
 	if err != nil {
-		return err
+		return
 	}
-	if err := json.Unmarshal([]byte(object(msg.Content)), out); err != nil {
-		return fmt.Errorf("model %s: the answer is not the JSON it was asked for", c.Model)
+	address := strings.TrimSuffix(c.baseURL, "/v1") + "/api/generate"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(data))
+	if err != nil {
+		return
 	}
-	return nil
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 }
 
 // object cuts out the JSON object: small models like to put it into a code block or to talk before it.
