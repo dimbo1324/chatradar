@@ -1,0 +1,411 @@
+# The whole server. Settings come from deploy/.env (see .env.example), secrets from files: see README.md.
+# Which services run is chosen by COMPOSE_PROFILES: core, ai, media.
+
+name: chatradar
+
+x-base: &base
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-service: &service
+  <<: *base
+  init: true
+  # The services give themselves up to 25 seconds to finish what they hold.
+  stop_grace_period: 35s
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-common-env: &common-env
+  CHATRADAR_LOG_LEVEL: ${CHATRADAR_LOG_LEVEL:-info}
+  CHATRADAR_NATS_URL: nats://nats:4222
+  CHATRADAR_TIMEZONE: ${CHATRADAR_TIMEZONE:-America/Montevideo}
+
+x-database-env: &database-env
+  <<: *common-env
+  CHATRADAR_DATABASE_URL_FILE: /run/secrets/database_url
+
+# "required: false" lets a profile start without core: the services wait for NATS and Postgres themselves.
+x-needs-nats: &needs-nats
+  nats:
+    condition: service_healthy
+    required: false
+
+x-needs-database: &needs-database
+  <<: *needs-nats
+  postgres:
+    condition: service_healthy
+    required: false
+
+x-archive: &archive
+  type: bind
+  source: ${ARCHIVE_PATH:?set ARCHIVE_PATH in deploy/.env}
+  target: /data/archive
+
+x-archive-to-read: &archive-to-read
+  <<: *archive
+  read_only: true
+
+services:
+  # --- core -------------------------------------------------------------------------------------
+
+  nats:
+    <<: *base
+    profiles: [core]
+    image: ${NATS_IMAGE:-nats:2-alpine}
+    command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
+    environment:
+      GOMEMLIMIT: 200MiB
+    volumes:
+      - nats-data:/data
+    networks: [core, sandbox]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 30s
+    mem_limit: 256m
+
+  postgres:
+    <<: *base
+    profiles: [core]
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg17}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=384MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - work_mem=16MB
+    environment:
+      POSTGRES_USER: chatradar
+      POSTGRES_DB: chatradar
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [core]
+    # Parallel builds of the vector index need it.
+    shm_size: 256m
+    healthcheck:
+      # Over TCP: while the database is being created the server answers on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "chatradar", "-d", "chatradar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    stop_grace_period: 60s
+    mem_limit: 1536m
+
+  collector:
+    <<: *service
+    profiles: [core]
+    image: chatradar/collector:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/python.Dockerfile
+      args:
+        SERVICE: collector
+    environment:
+      <<: *common-env
+      CHATRADAR_ARCHIVE_DIR: /data/archive
+      CHATRADAR_CONTROL_API_URL: http://control-api:8080
+      CHATRADAR_INTERNAL_TOKEN_FILE: /run/secrets/internal_token
+      CHATRADAR_TG_API_ID_FILE: /run/secrets/tg_api_id
+      CHATRADAR_TG_API_HASH_FILE: /run/secrets/tg_api_hash
+      CHATRADAR_TG_SESSION: /data/session/telegram.session
+      CHATRADAR_MEDIA_TYPES: ${CHATRADAR_MEDIA_TYPES:-}
+      CHATRADAR_MEDIA_MAX_MB: ${CHATRADAR_MEDIA_MAX_MB:-}
+      CHATRADAR_MEDIA_MIN_FREE_GB: ${CHATRADAR_MEDIA_MIN_FREE_GB:-}
+    secrets: [internal_token, tg_api_id, tg_api_hash]
+    volumes:
+      # The only one that writes there.
+      - *archive
+      - telegram-session:/data/session
+    networks: [core, egress]
+    depends_on: *needs-nats
+    mem_limit: 384m
+
+  indexer:
+    <<: *service
+    profiles: [core]
+    image: chatradar/indexer:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/go.Dockerfile
+      args:
+        PROGRAM: indexer
+    environment:
+      <<: *database-env
+      CHATRADAR_ARCHIVE_DIR: /data/archive
+    secrets: [database_url]
+    volumes:
+      - *archive-to-read
+    networks: [core]
+    depends_on: *needs-database
+    mem_limit: 384m
+
+  control-api:
+    <<: *service
+    profiles: [core]
+    image: chatradar/control-api:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/go.Dockerfile
+      args:
+        PROGRAM: control-api
+        # docker compose exec control-api hdctl ...
+        TOOLS: hdctl
+    environment:
+      <<: *database-env
+      CHATRADAR_LISTEN_ADDR: ":8080"
+      CHATRADAR_INTERNAL_TOKEN_FILE: /run/secrets/internal_token
+      # For hdctl.
+      CHATRADAR_CONTROL_API_URL: http://127.0.0.1:8080
+      CHATRADAR_AGENT_URL: http://agent:8090
+    secrets: [database_url, internal_token]
+    networks: [core, published]
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${CONTROL_API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on: *needs-database
+    mem_limit: 256m
+
+  bot:
+    <<: *service
+    profiles: [core]
+    image: chatradar/bot:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/python.Dockerfile
+      args:
+        SERVICE: bot
+    environment:
+      <<: *common-env
+      CHATRADAR_CONTROL_API_URL: http://control-api:8080
+      CHATRADAR_AGENT_URL: http://agent:8090
+      CHATRADAR_INTERNAL_TOKEN_FILE: /run/secrets/internal_token
+      CHATRADAR_BOT_TOKEN_FILE: /run/secrets/bot_token
+      CHATRADAR_OWNER_IDS: ${CHATRADAR_OWNER_IDS:-}
+    secrets: [internal_token, bot_token]
+    networks: [core, egress]
+    depends_on: *needs-nats
+    mem_limit: 256m
+
+  # --- ai ---------------------------------------------------------------------------------------
+
+  analytics:
+    <<: *service
+    profiles: [ai]
+    image: chatradar/analytics:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/go.Dockerfile
+      args:
+        PROGRAM: analytics
+    environment: *database-env
+    secrets: [database_url]
+    networks: [core]
+    depends_on: *needs-database
+    mem_limit: 384m
+
+  agent:
+    <<: *service
+    profiles: [ai]
+    image: chatradar/agent:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/go.Dockerfile
+      args:
+        PROGRAM: agent
+    environment:
+      <<: *database-env
+      CHATRADAR_LISTEN_ADDR: ":8090"
+      CHATRADAR_INTERNAL_TOKEN_FILE: /run/secrets/internal_token
+      CHATRADAR_MCP_TOKEN_FILE: /run/secrets/mcp_token
+      CHATRADAR_LLM_BASE_URL: ${CHATRADAR_LLM_BASE_URL:-}
+      CHATRADAR_LLM_API_KEY_FILE: /run/secrets/llm_api_key
+      CHATRADAR_LLM_MODEL: ${CHATRADAR_LLM_MODEL:-}
+      CHATRADAR_LOCAL_LLM_BASE_URL: http://ollama:11434/v1
+      CHATRADAR_LOCAL_LLM_MODEL: ${CHATRADAR_LOCAL_LLM_MODEL:-}
+    secrets: [database_url, internal_token, mcp_token, llm_api_key]
+    networks: [core, egress]
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${AGENT_PORT:-8090}:8090"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on: *needs-database
+    mem_limit: 256m
+
+  enricher:
+    <<: *service
+    profiles: [ai]
+    image: chatradar/enricher:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/python.Dockerfile
+      args:
+        SERVICE: enricher
+    environment:
+      <<: *database-env
+      HF_HOME: /data/models
+      CHATRADAR_EMBED_THREADS: ${CHATRADAR_EMBED_THREADS:-}
+    secrets: [database_url]
+    volumes:
+      - models:/data/models
+    # egress: the model is downloaded at the first start.
+    networks: [core, egress]
+    depends_on: *needs-database
+    mem_limit: ${ENRICHER_MEMORY:-3g}
+
+  ollama:
+    <<: *base
+    profiles: [ai]
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.13.0}
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}
+    volumes:
+      - ollama-models:/root/.ollama
+    # egress: to download models.
+    networks: [core, egress]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 30s
+    mem_limit: ${OLLAMA_MEMORY:-3g}
+
+  # --- media ------------------------------------------------------------------------------------
+
+  transcriber:
+    <<: *service
+    profiles: [media]
+    image: chatradar/transcriber:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/python.Dockerfile
+      # No ffmpeg: faster-whisper decodes with PyAV, which brings its own libraries.
+      args:
+        SERVICE: transcriber
+    environment:
+      <<: *common-env
+      HF_HOME: /data/models
+      CHATRADAR_ARCHIVE_DIR: /data/archive
+      CHATRADAR_TRANSCRIBE_MODEL: ${CHATRADAR_TRANSCRIBE_MODEL:-}
+      CHATRADAR_TRANSCRIBE_DEVICE: cpu
+      CHATRADAR_TRANSCRIBE_COMPUTE_TYPE: ${CHATRADAR_TRANSCRIBE_COMPUTE_TYPE:-}
+      CHATRADAR_TRANSCRIBE_DAY_MINUTES: ${CHATRADAR_TRANSCRIBE_DAY_MINUTES:-}
+      CHATRADAR_TRANSCRIBE_NIGHT: ${CHATRADAR_TRANSCRIBE_NIGHT:-}
+    volumes:
+      - *archive-to-read
+      - models:/data/models
+    # egress: the model is downloaded with the first recording.
+    networks: [core, egress]
+    depends_on: *needs-nats
+    mem_limit: ${TRANSCRIBER_MEMORY:-2560m}
+
+  vision:
+    <<: *service
+    profiles: [media]
+    image: chatradar/vision:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/python.Dockerfile
+      args:
+        SERVICE: vision
+        SYSTEM_PACKAGES: tesseract-ocr tesseract-ocr-rus tesseract-ocr-spa tesseract-ocr-eng
+    environment:
+      <<: *common-env
+      # Tesseract starts a thread for every core and gets slower by it.
+      OMP_THREAD_LIMIT: "2"
+      CHATRADAR_ARCHIVE_DIR: /data/archive
+      CHATRADAR_LOCAL_LLM_BASE_URL: http://ollama:11434/v1
+      CHATRADAR_LOCAL_LLM_MODEL: ${CHATRADAR_LOCAL_LLM_MODEL:-}
+    volumes:
+      - *archive-to-read
+    networks: [core]
+    depends_on: *needs-nats
+    mem_limit: 1g
+
+  linker:
+    <<: *service
+    profiles: [media]
+    image: chatradar/linker:${CHATRADAR_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/python.Dockerfile
+      args:
+        SERVICE: linker
+    environment: *common-env
+    # It opens addresses from strangers' messages, so NATS is the only neighbour it can see. Not in egress
+    # either: the agent and Ollama are there.
+    networks: [sandbox, linker-egress]
+    depends_on: *needs-nats
+    mem_limit: 640m
+
+networks:
+  # The exchange between the services, without a way out.
+  core:
+    internal: true
+  # NATS and the linker.
+  sandbox:
+    internal: true
+  # The internet, for those who need it.
+  egress: {}
+  # The internet for the linker alone.
+  linker-egress: {}
+  # Docker publishes no ports of a container that is only in internal networks. This one is for the port of
+  # control-api; without masquerading there is no way out to the internet.
+  published:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  nats-data: {}
+  postgres-data: {}
+  # Full access to the Telegram account.
+  telegram-session: {}
+  # Models of the enricher and the transcriber, from Hugging Face.
+  models: {}
+  ollama-models: {}
+
+secrets:
+  postgres_password:
+    file: ${SECRETS_DIR:-./secrets}/postgres_password
+  # The whole address, because it holds the password.
+  database_url:
+    file: ${SECRETS_DIR:-./secrets}/database_url
+  internal_token:
+    file: ${SECRETS_DIR:-./secrets}/internal_token
+  mcp_token:
+    file: ${SECRETS_DIR:-./secrets}/mcp_token
+  llm_api_key:
+    file: ${SECRETS_DIR:-./secrets}/llm_api_key
+  tg_api_id:
+    file: ${SECRETS_DIR:-./secrets}/tg_api_id
+  tg_api_hash:
+    file: ${SECRETS_DIR:-./secrets}/tg_api_hash
+  bot_token:
+    file: ${SECRETS_DIR:-./secrets}/bot_token

@@ -1,0 +1,27 @@
+# The NVIDIA card for Ollama and the transcriber. Switched on by COMPOSE_FILE in deploy/.env.
+
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: all
+          capabilities: [gpu]
+
+services:
+  ollama:
+    deploy: *gpu
+
+  transcriber:
+    # An image of its own: the CUDA libraries add more than a gigabyte.
+    image: chatradar/transcriber:${CHATRADAR_TAG:-local}-gpu
+    build:
+      args:
+        # What CTranslate2, the engine of faster-whisper, loads by name at run time.
+        EXTRA_PACKAGES: nvidia-cublas-cu12 nvidia-cudnn-cu12==9.*
+    environment:
+      CHATRADAR_TRANSCRIBE_DEVICE: cuda
+      # Half the video memory of float16: 4 GB are shared with Ollama.
+      CHATRADAR_TRANSCRIBE_COMPUTE_TYPE: ${CHATRADAR_TRANSCRIBE_COMPUTE_TYPE:-int8_float16}
+      LD_LIBRARY_PATH: /app/.venv/lib/python3.13/site-packages/nvidia/cublas/lib:/app/.venv/lib/python3.13/site-packages/nvidia/cudnn/lib
+    deploy: *gpu
