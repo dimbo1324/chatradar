@@ -21,4 +21,7 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/oklog/ulid/v2 v2.1.2
+	github.com/pemistahl/lingua-go v1.4.0
+	golang.org/x/net v0.64.0
+	golang.org/x/text v0.45.0
 )
