@@ -16,6 +16,8 @@ router = Router()
 
 # Telegram draws at most a hundred buttons.
 MAX_BUTTONS = 90
+# The index of a big chat is not removed at once, and an interrupted request changes nothing.
+PURGE_SECONDS = 900
 
 
 def _list_keyboard(chats: list[dict[str, Any]]) -> InlineKeyboardMarkup | None:
@@ -95,7 +97,6 @@ async def press(
         "pause": {"enabled": False},
         "resume": {"enabled": True},
         "lock": {"local_only": True},
-        "unlock": {"local_only": False},
     }
     if change := changes.get(callback_data.action):
         chat = await desk.control.call("PATCH", path, json=change, actor=actor)
@@ -115,14 +116,32 @@ async def press(
         await redraw(message, chat_card(chat, desk.zone), _card_keyboard(chat))
     elif callback_data.action == "delete":
         await _ask_to_delete(message, desk, chat, actor)
+    elif callback_data.action == "unlock":
+        await _ask_to_unlock(message, desk, chat, actor)
     return None
+
+
+async def _ask_to_unlock(message: Message, desk: Desk, chat: dict[str, Any], actor: str) -> None:
+    async def action() -> str:
+        body = {"local_only": False}
+        await desk.control.call("PATCH", f"/v1/chats/{chat['id']}", json=body, actor=actor)
+        return "🔓 Чат доступен любой модели."
+
+    text = f"Сообщения чата «{esc(chat_name(chat))}» сможет читать облачная модель. Разрешить?"
+    await confirm(message, desk, text, ("Разрешить", action))
 
 
 async def _ask_to_delete(message: Message, desk: Desk, chat: dict[str, Any], actor: str) -> None:
     def remove(purge: bool, done: str):
         async def action() -> str:
             body = {"confirm": True, "purge": purge}
-            await desk.control.call("DELETE", f"/v1/chats/{chat['id']}", json=body, actor=actor)
+            await desk.control.call(
+                "DELETE",
+                f"/v1/chats/{chat['id']}",
+                json=body,
+                actor=actor,
+                timeout=PURGE_SECONDS,
+            )
             return done
 
         return action

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -153,8 +154,12 @@ func change(
 
 // Approve hands a draft to the bot for publishing. An approved digest may be handed over again, after a failure.
 func Approve(ctx context.Context, pool *pgxpool.Pool, id int64, defaultTarget string) (Digest, error) {
+	return approve(ctx, pool, id, defaultTarget, Draft, Approved)
+}
+
+func approve(ctx context.Context, pool *pgxpool.Pool, id int64, defaultTarget string, from ...string) (Digest, error) {
 	return change(ctx, pool, id, func(d *Digest) (string, error) {
-		if d.Status != Draft && d.Status != Approved {
+		if !slices.Contains(from, d.Status) {
 			return "", ErrStatus
 		}
 		if len(d.Items) == 0 {
@@ -243,10 +248,11 @@ func Rate(ctx context.Context, db store.DB, id int64, item, verdict int) error {
 	return err
 }
 
-// ApproveOld publishes the drafts the owner left without an answer, in the automatic mode.
+// ApproveOld publishes the drafts the owner left without an answer, in the automatic mode. A draft that fails does not
+// hold the others.
 func ApproveOld(ctx context.Context, pool *pgxpool.Pool, age time.Duration, target string) (int, error) {
 	rows, err := pool.Query(ctx, `SELECT id FROM digests WHERE status = 'draft' AND created_at < $1
-		AND created_at > now() - interval '3 days' ORDER BY id`, time.Now().Add(-age))
+		AND created_at > now() - interval '3 days' AND jsonb_array_length(items) > 0 ORDER BY id`, time.Now().Add(-age))
 	if err != nil {
 		return 0, err
 	}
@@ -254,10 +260,17 @@ func ApproveOld(ctx context.Context, pool *pgxpool.Pool, age time.Duration, targ
 	if err != nil {
 		return 0, err
 	}
-	for i, id := range ids {
-		if _, err := Approve(ctx, pool, id, target); err != nil {
-			return i, err
+	approved := 0
+	var failed []error
+	for _, id := range ids {
+		// Only a draft: the owner may have published it a moment ago, and it must not be handed over twice.
+		_, err := approve(ctx, pool, id, target, Draft)
+		switch {
+		case err == nil:
+			approved++
+		case !errors.Is(err, ErrStatus):
+			failed = append(failed, fmt.Errorf("digest %d: %w", id, err))
 		}
 	}
-	return len(ids), nil
+	return approved, errors.Join(failed...)
 }

@@ -113,7 +113,7 @@ JSON bodies, `Authorization: Bearer <INTERNAL_TOKEN>`, `X-Actor` (`tg:<id>`, `cl
 | Method and path                                  | Body → response                                                            |
 | ------------------------------------------------ | -------------------------------------------------------------------------- |
 | `GET /healthz`, `GET /readyz`                    | no token                                                                   |
-| `GET /v1/status`                                 | → `{version, services[], collector, queues[], messages, disk?}`            |
+| `GET /v1/status`                                 | → `{version, services[], collector, queues[], messages}`                   |
 | `GET /v1/chats`                                  | → `[Chat]`                                                                 |
 | `POST /v1/chats`                                 | `{ref, local_only, tags[], lang_hint}` → `Chat`                            |
 | `PATCH /v1/chats/{id}`                           | `{enabled?, local_only?, tags?, lang_hint?}` → `Chat`                      |
@@ -149,7 +149,13 @@ Digest   {id, period_from, period_to, target, status, title, items[{title, text,
 Job      {name, cron, enabled, misfire, last_run_at, next_run_at}
 Interest {name, description, positive[], negative[]}
 Settings {digest_target, digest_mode, digest_top_n, digest_tags[]}
+Service  {name, alive, at, started_at, details{}}; `services[]` of the status, `at` is the last heartbeat
+Queue    {name, pending, failed}; `queues[]` of the status: media.<type>, link, outbox, events (failed, 7 days)
 ```
+
+`collector` of the status is the payload of `evt.collector.status` and `at`, or `null`. `PATCH /v1/settings` needs
+`confirm` to turn `auto` on and to change the channel while it is on. `params` of the audit: numbers, flags and short
+Latin words only.
 
 `status` of a digest: `draft`, `approved`, `published`, `rejected`. `digest_mode`: `manual` or `auto`.
 `period` is words in Russian, English or Spanish: `week`, `прошлая неделя`, `desde octubre`, `2026-10-01..2026-10-15`.
