@@ -182,7 +182,7 @@ class Bus:
                     for message in messages:
                         await self._deliver(message, handler, gave_up)
                 return
-            except nats.errors.Error as error:
+            except (nats.errors.Error, TimeoutError) as error:
                 log.warning(
                     "consumer interrupted", extra={"stream": stream, "code": type(error).__name__}
                 )
