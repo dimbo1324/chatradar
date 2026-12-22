@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -100,9 +102,12 @@ func (ix *Indexer) chat(ctx context.Context, chat archive.Chat) error {
 		if err != nil {
 			return fmt.Errorf("part %s: %w", part, err)
 		}
-		if complete {
-			ix.seen[id] = chunk
+		if !complete {
+			// A later part may speak of messages of this one, so it has to wait for the next pass too.
+			ix.log.Debug("part is being rewritten", "chat_id", chat.State.ChatID, "part", part)
+			return nil
 		}
+		ix.seen[id] = chunk
 	}
 	return nil
 }
@@ -271,7 +276,10 @@ func (ix *Indexer) readBatch(r *bufio.Reader, chatID int64, part string) ([]arch
 func (ix *Indexer) save(
 	ctx context.Context, chat chatInfo, part string, records []archive.Record, readTo int64, sum string,
 ) error {
-	files := ix.hashFiles(chat, records)
+	files, err := ix.hashFiles(ctx, chat, records)
+	if err != nil {
+		return err
+	}
 	return pgx.BeginFunc(ctx, ix.db, func(tx pgx.Tx) error {
 		if err := apply(ctx, tx, chat, records, files); err != nil {
 			return err
@@ -291,8 +299,9 @@ type file struct {
 }
 
 // hashFiles reads the media the records speak of, before the transaction begins. The key is the message id.
-func (ix *Indexer) hashFiles(chat chatInfo, records []archive.Record) map[int64]file {
-	files := map[int64]file{}
+// A file that is indexed already is left out: a month is rewritten many times while old history is being loaded.
+func (ix *Indexer) hashFiles(ctx context.Context, chat chatInfo, records []archive.Record) (map[int64]file, error) {
+	named := map[int64]string{}
 	for _, r := range records {
 		name := r.File
 		if r.Kind == archive.KindMessage && r.Media != nil && r.Media.File != nil {
@@ -306,14 +315,41 @@ func (ix *Indexer) hashFiles(chat chatInfo, records []archive.Record) map[int64]
 			ix.log.Warn("file outside the chat", "chat_id", r.ChatID, "msg_id", r.MsgID)
 			continue
 		}
+		named[r.MsgID] = path
+	}
+	files := map[int64]file{}
+	if len(named) == 0 {
+		return files, nil
+	}
+
+	rows, err := ix.db.Query(ctx, `SELECT msg_id, path FROM message_media
+		WHERE chat_id = $1 AND msg_id = ANY($2) AND sha256 <> ''`, chat.State.ChatID, slices.Collect(maps.Keys(named)))
+	if err != nil {
+		return nil, err
+	}
+	var (
+		id   int64
+		path string
+	)
+	_, err = pgx.ForEachRow(rows, []any{&id, &path}, func() error {
+		if named[id] == path {
+			delete(named, id)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	for id, path := range named {
 		f, err := hashFile(ix.root, path)
 		if err != nil {
-			ix.log.Warn("file not read", "chat_id", r.ChatID, "msg_id", r.MsgID, "missing", os.IsNotExist(err))
+			ix.log.Warn("file not read", "chat_id", chat.State.ChatID, "msg_id", id, "missing", os.IsNotExist(err))
 			continue
 		}
-		files[r.MsgID] = f
+		files[id] = f
 	}
-	return files
+	return files, nil
 }
 
 func hashFile(root, path string) (file, error) {
