@@ -73,7 +73,7 @@ Uptime Kuma, Dozzle and a Docker socket proxy.
 | [docs/services/](docs/services)                                    | What each service does, and the command line `hdctl`             |
 | [CHANGELOG.md](CHANGELOG.md)                                       | What changed, release by release                                 |
 
-`internal/` holds the roadmap, the decisions and the assistants' rules of that attempt; none of it is in force.
+`internal/` holds the roadmap and the decisions of that attempt; none of it is in force.
 
 ## Licence
 

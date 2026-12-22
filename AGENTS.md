@@ -20,7 +20,7 @@ not a plan to obey. Its code is in git history, up to commit `e045a8d` (`git sho
 | `python/`                 | The Python project (uv): code in `src/chatradar/`, tests in `tests/`        |
 | `docs/SPEC.md`            | The idea of the product in full; `docs/services/` describes the old parts   |
 | `contracts/http/`         | The HTTP API of the earlier implementation                                  |
-| `internal/`               | Notes and rules of the earlier attempt. **Not in force**, no need to read them |
+| `internal/`               | Roadmap and decisions of the earlier attempt. **Not in force**, no need to read them |
 
 The code there now is a placeholder. This layout is a start: change it when something else fits better.
 
