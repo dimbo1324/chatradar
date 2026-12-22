@@ -58,7 +58,7 @@ def test_nothing_is_lost(limit: int) -> None:
 
 
 def test_links_are_escaped() -> None:
-    assert link("https://example.org/?a=1&b=\"", "<x>") == (
+    assert link('https://example.org/?a=1&b="', "<x>") == (
         '<a href="https://example.org/?a=1&amp;b=&quot;">&lt;x&gt;</a>'
     )
     assert link("javascript:alert(1)", "x") == "x"

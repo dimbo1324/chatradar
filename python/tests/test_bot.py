@@ -140,8 +140,18 @@ def test_errors() -> None:
     assert "не отвечает" in views.error_text(ApiError("unavailable"))
 
 
-def test_status_survives_missing_fields() -> None:
+def test_status() -> None:
     assert "Очереди" in views.status({}, ZONE)
-    body = {"services": [{"service": "vision", "alive": False, "at": None}], "messages": 12345}
-    assert "🔴 vision" in views.status(body, ZONE)
-    assert "12\u202f345" in views.status(body, ZONE)
+    body = {
+        "services": [{"name": "vision", "alive": False, "at": "2025-12-20T15:04:05Z"}],
+        "queues": [
+            {"name": "media.voice", "pending": 3, "failed": 0},
+            {"name": "events", "pending": 0, "failed": 2},
+        ],
+        "messages": 12345,
+    }
+    text = views.status(body, ZONE)
+    assert "🔴 vision — был на связи 20.12.2025" in text
+    assert "<b>Очереди:</b> голосовые: 3" in text
+    assert "<b>Ошибки:</b> сбои сервисов: 2" in text
+    assert "12\u202f345" in text

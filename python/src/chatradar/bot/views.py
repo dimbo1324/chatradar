@@ -110,14 +110,18 @@ def error_text(error: ApiError) -> str:
     return f"Ошибка: {esc(error.code)}"
 
 
+def _queue_name(name: str) -> str:
+    known = MEDIA_TYPES.get(name.removeprefix("media."))
+    return known or {"outbox": "события", "events": "сбои сервисов"}.get(name) or esc(name)
+
+
 def status(body: Json, zone: tzinfo) -> str:
     lines = [f"<b>chatradar</b> {esc(body.get('version') or '')}".rstrip(), ""]
     for service in body.get("services") or []:
-        alive = service.get("alive", service.get("ok", True))
-        name = service.get("service") or service.get("name") or "?"
-        seen = service.get("at") or service.get("last_seen")
-        line = f"{'🟢' if alive else '🔴'} {esc(name)}"
-        lines.append(line if alive else f"{line} — был на связи {local_time(seen, zone)}")
+        line = f"{'🟢' if service['alive'] else '🔴'} {esc(service['name'])}"
+        if not service["alive"]:
+            line += f" — был на связи {local_time(service.get('at'), zone)}"
+        lines.append(line)
     collector = body.get("collector") or {}
     if collector:
         signed_in = collector.get("account") == "signed_in"
@@ -131,21 +135,11 @@ def status(body: Json, zone: tzinfo) -> str:
         troubled = sum(bool(chat.get("problem")) for chat in chats)
         if troubled:
             lines.append(f"⚠️ с проблемами: {troubled}, см. /chats")
-    waiting = []
-    for queue in body.get("queues") or []:
-        pending = queue.get("pending") or 0
-        if pending:
-            name = queue.get("consumer") or queue.get("name") or queue.get("stream") or "?"
-            stream = queue.get("stream")
-            label = f"{name} ({stream})" if stream and stream != name else name
-            waiting.append(f"{esc(label)}: {number(pending)}")
-    lines += ["", "<b>Очереди:</b> " + (", ".join(waiting) or "пусто")]
-    lines.append(f"<b>Сообщений:</b> {number(body.get('messages'))}")
-    disk = body.get("disk")
-    if isinstance(disk, dict) and disk.get("free") and disk.get("total"):
-        gigabytes = 1024**3
-        free, total = disk["free"] / gigabytes, disk["total"] / gigabytes
-        lines.append(f"<b>Диск:</b> свободно {free:.0f} из {total:.0f} ГБ")
+    queues = body.get("queues") or []
+    for title, key in (("Очереди", "pending"), ("Ошибки", "failed")):
+        counts = [f"{_queue_name(one['name'])}: {number(one[key])}" for one in queues if one[key]]
+        lines += ["", f"<b>{title}:</b> " + (", ".join(counts) or "нет")]
+    lines += ["", f"<b>Сообщений:</b> {number(body.get('messages'))}"]
     return "\n".join(lines)
 
 

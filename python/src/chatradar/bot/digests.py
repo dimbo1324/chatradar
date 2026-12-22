@@ -133,7 +133,7 @@ async def _ask_to_publish(message: Message, desk: Desk, digest: dict[str, Any], 
     await confirm(message, desk, text, ("Опубликовать", action))
 
 
-@router.message(Edit.text, F.text)
+@router.message(Edit.text, F.text, ~F.text.startswith("/"))
 async def save_edit(message: Message, desk: Desk, actor: str, state: FSMContext) -> None:
     wanted = await state.get_data()
     path = f"/v1/digests/{wanted['id']}"

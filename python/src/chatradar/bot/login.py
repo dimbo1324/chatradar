@@ -51,7 +51,7 @@ async def _step(
     await reply(message, login_step(body))
 
 
-@router.message(Login.phone, F.text)
+@router.message(Login.phone, F.text, ~F.text.startswith("/"))
 async def take_phone(message: Message, desk: Desk, actor: str, state: FSMContext) -> None:
     phone = phone_number(message.text or "")
     if not phone:
@@ -60,7 +60,7 @@ async def take_phone(message: Message, desk: Desk, actor: str, state: FSMContext
     await _step(message, desk, actor, state, "phone", phone)
 
 
-@router.message(Login.code, F.text)
+@router.message(Login.code, F.text, ~F.text.startswith("/"))
 async def take_code(message: Message, desk: Desk, actor: str, state: FSMContext) -> None:
     code = login_code(message.text or "")
     if not code:

@@ -119,7 +119,7 @@ class Messenger:
             try:
                 message = await self._bot.send_message(digest["target"], part)
             except (TelegramNetworkError, TelegramServerError) as error:
-                if isinstance(error.__cause__ or error.__context__, ClientConnectorError):
+                if isinstance(getattr(error, "original", None), ClientConnectorError):
                     # There was no connection at all, so nothing was sent.
                     self._not_sent(digest_id, post)
                     raise Retry("no_connection") from None
