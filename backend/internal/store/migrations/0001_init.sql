@@ -19,6 +19,8 @@ CREATE TABLE chats (
     tags        text[]      NOT NULL DEFAULT '{}',
     -- Found in the archive, not added by the owner.
     discovered  boolean     NOT NULL DEFAULT false,
+    -- Deleted by the owner: the archive stays, the indexer passes it by.
+    removed     boolean     NOT NULL DEFAULT false,
     phase       text        NOT NULL DEFAULT '',
     last_msg_id bigint      NOT NULL DEFAULT 0,
     problem     text        NOT NULL DEFAULT '',
@@ -222,6 +224,13 @@ CREATE TABLE term_daily (
     PRIMARY KEY (day, chat_id, term)
 );
 CREATE INDEX term_daily_term ON term_daily (term, day);
+
+-- Days of chats whose statistics are out of date.
+CREATE TABLE analytics_dirty (
+    chat_id bigint NOT NULL,
+    day     date   NOT NULL,
+    PRIMARY KEY (chat_id, day)
+);
 
 CREATE TABLE digests (
     id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

@@ -163,16 +163,18 @@ func (a *App) Consume(sub bus.Subscription) {
 func (a *App) Serve(addr string, handler http.Handler) {
 	a.Go("http", func(ctx context.Context) error {
 		server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
-		stop := context.AfterFunc(ctx, func() {
+		closed := make(chan struct{})
+		context.AfterFunc(ctx, func() {
+			defer close(closed)
 			grace, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			_ = server.Shutdown(grace)
 		})
-		defer stop()
 		a.Log.Info("listening", "addr", addr)
 		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
+		<-closed // The requests in hand are answered.
 		return nil
 	})
 }
