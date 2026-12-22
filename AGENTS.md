@@ -19,10 +19,14 @@ not a plan to obey. Its code is in git history, up to commit `e045a8d` (`git sho
 | `backend/internal/<area>` | Go packages                                                                 |
 | `python/`                 | The Python project (uv): code in `src/chatradar/`, tests in `tests/`        |
 | `docs/SPEC.md`            | The idea of the product in full; `docs/services/` describes the old parts   |
+| `contracts/services.md`   | **How the services talk**: events, HTTP API, environment. Change it before the code |
+| `backend/internal/store/migrations/` | The schema of Postgres |
+| `deploy/`                 | Docker Compose and the images                                               |
 | `contracts/http/`         | The HTTP API of the earlier implementation                                  |
 | `internal/`               | Roadmap and decisions of the earlier attempt. **Not in force**, no need to read them |
 
-The code there now is a placeholder. This layout is a start: change it when something else fits better.
+The first version of every service is written but has not been run yet: expect mistakes. This layout is a start: change
+it when something else fits better.
 
 ## Commands
 
