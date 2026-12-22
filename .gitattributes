@@ -11,11 +11,6 @@
 *.sh text eol=lf
 .githooks/* text eol=lf
 
-# The golden files of the archive format are compared byte for byte (CRLF lines, BOMs, a file ending
-# without a newline): no line-ending conversion on any platform.
-legacy/rust/tests/golden/chatimport/fixtures/** -text
-legacy/rust/crates/homedeck-chats/tests/fixtures/** -text
-
 *.png binary
 *.jpg binary
 *.gif binary
@@ -33,4 +28,3 @@ AGENTS.md linguist-generated=true
 .codex/skills/** linguist-generated=true
 go.sum linguist-generated=true
 python/uv.lock linguist-generated=true
-legacy/** linguist-vendored=true

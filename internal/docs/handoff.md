@@ -12,10 +12,9 @@ true at its end; history is in git, so nothing here is a log. The plan is `ROADM
 **State as of 2026-12-22, evening: documents only.** The owner had all code deleted; the documents with the business logic
 stay. The last commit that holds the code is `e045a8d` (`git show e045a8d:<path>`, or `git checkout e045a8d` to look around).
 
-- Gone: `backend/`, `python/` (but for the descriptions of the services), `db/`, `deploy/`, the JSON contracts, the git hooks,
+- Gone: `backend/`, `legacy/rust`, `python/` (but for the descriptions of the services), `db/`, `deploy/`, the JSON contracts, the git hooks,
   the CI workflows, Dependabot, the settings of the linters. With them `xtask`: no gate can be run.
-- **Still there: `legacy/rust`.** The deny list of `.claude/settings.json` protects that folder, so its removal waits for the
-  owner's word.
+- The descriptions of the services that stood in `legacy/rust` are now in `docs/services/`.
 - The rules in `internal/ai/`, `.claude/` and `.codex/` still speak of `xtask`, Go, Python and the port. They were not changed:
   removing or loosening a rule is the owner's decision, and `AGENTS.md` cannot be regenerated without `xtask`.
 - What comes next is the owner's to say. Everything below was written while the code was here and is kept as knowledge.

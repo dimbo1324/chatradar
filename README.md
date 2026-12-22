@@ -16,9 +16,9 @@ one), that:
 8. **comes back by itself** after the laptop is switched on, and catches up.
 
 > **State (2026-12-22): documents only.** The owner had the code removed; this repository keeps what the product is and
-> how it must behave. The Go and Python services, the database schema, the deployment and the machine-readable
+> how it must behave. The Go, Rust and Python services, the database schema, the deployment and the machine-readable
 > contracts are in git history: commit `e045a8d` is the last one that holds them. Where a document names a source file,
-> a command or a test, look for it there. What is still left is said in `internal/docs/handoff.md`.
+> a command or a test, look for it there.
 
 ## Services
 
@@ -55,7 +55,7 @@ Uptime Kuma, Dozzle and a Docker socket proxy.
 | [docs/storage-parts.md](docs/storage-parts.md)                     | The data over several disks                                      |
 | [docs/telegram-archive-format.md](docs/telegram-archive-format.md) | The archive on disk, byte for byte                               |
 | [contracts/](contracts/README.md)                                  | The HTTP contracts of the control API and the agent, MCP         |
-| [legacy/rust/](legacy/rust/README.md)                              | The Rust implementation, the reference of the rewrite            |
+| [docs/services/](docs/services)                                    | What each service does, and the command line `hdctl`             |
 | [CHANGELOG.md](CHANGELOG.md)                                       | What changed, release by release                                 |
 
 Whoever builds the product continues in `internal/docs`: the roadmap, the state between sessions, the plan of the

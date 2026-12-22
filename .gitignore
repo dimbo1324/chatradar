@@ -3,8 +3,6 @@
 
 # --- Build results ------------------------------------------------------------------------
 /dist/
-/legacy/rust/target/
-/legacy/rust/server/target/
 
 # --- Binaries, wherever a tool drops them. No `*.zip` or `*.bin` here: the golden files of the
 # --- archive format are such files, and they are tracked.
