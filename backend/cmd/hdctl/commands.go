@@ -48,7 +48,8 @@ var commands = []command{
 	{"interests remove", "<имя>", "удалить интерес", 1, 1, nil, removeInterest},
 
 	{"settings", "", "настройки", 0, 0, nil, showSettings},
-	{"settings set", "имя=значение…", "изменить digest_target, digest_mode, digest_top_n, digest_tags", 1, -1, nil, setSettings},
+	{"settings set", "имя=значение…", "изменить digest_target, digest_mode, digest_top_n, digest_tags",
+		1, -1, nil, setSettings},
 
 	{"reindex", "", "прочитать архив заново: один чат или весь", 0, 0, []string{"chat"}, reindex},
 }
@@ -355,7 +356,8 @@ func setSettings(c *cli, args []string) error {
 	var known *apiError
 	if errors.As(err, &known) && known.Code == "confirmation_required" {
 		// The server knows better which changes are dangerous.
-		if err := c.confirm("В режиме auto дайджесты публикуются в канале сами, через 6 часов после черновика."); err != nil {
+		err = c.confirm("В режиме auto дайджесты публикуются в канале сами, через 6 часов после черновика.")
+		if err != nil {
 			return err
 		}
 		body["confirm"] = true

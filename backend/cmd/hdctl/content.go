@@ -232,7 +232,8 @@ func publishDigest(c *cli, args []string) error {
 	if d.Target != "" {
 		channel = "канале " + line(d.Target)
 	}
-	err = c.confirm(fmt.Sprintf("Дайджест «%s», пунктов: %d, будет опубликован в %s.", cut(d.Title, 80), len(d.Items), channel))
+	err = c.confirm(fmt.Sprintf("Дайджест «%s», пунктов: %d, будет опубликован в %s.",
+		cut(d.Title, 80), len(d.Items), channel))
 	if err != nil {
 		return err
 	}

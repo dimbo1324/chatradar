@@ -20,8 +20,9 @@ func TestParse(t *testing.T) {
 	}{
 		{[]string{"chats", "remove", "-1001234567890", "--purge"}, []string{"chats", "remove", "-1001234567890"},
 			func(o options) bool { return o.purge && !o.yes }},
-		{[]string{"search", "банк", "--period", "last week", "--chat", "-1001", "--chat=@x", "--json"}, []string{"search", "банк"},
-			func(o options) bool { return o.period == "last week" && len(o.chats) == 2 && o.chats[0] == "-1001" && o.json }},
+		{[]string{"search", "банк", "--period", "last week", "--chat", "-1001", "--chat=@x", "--json"},
+			[]string{"search", "банк"},
+			func(o options) bool { return o.period == "last week" && len(o.chats) == 2 && o.chats[0] == "-1001" }},
 		{[]string{"--yes", "search", "--", "-кредит", "--json"}, []string{"search", "-кредит", "--json"},
 			func(o options) bool { return o.yes && !o.json }},
 		{[]string{"hot"}, []string{"hot"}, func(o options) bool { return o.limit == 10 }},
@@ -138,7 +139,8 @@ func TestRemoveAsksFirst(t *testing.T) {
 	if err := run(args, strings.NewReader("да\n"), io.Discard, io.Discard); err != nil || len(asked[path]) != 1 {
 		t.Errorf("not removed: %v", err)
 	}
-	if err := run(append(args, "--yes"), strings.NewReader(""), io.Discard, io.Discard); err != nil || len(asked[path]) != 2 {
+	err := run(append(args, "--yes"), strings.NewReader(""), io.Discard, io.Discard)
+	if err != nil || len(asked[path]) != 2 {
 		t.Errorf("not removed with --yes: %v", err)
 	}
 	var body struct{ Confirm, Purge bool }

@@ -43,7 +43,8 @@ func Parse(s string, loc *time.Location) (Cron, error) {
 	} {
 		bits, ok := parseField(fields[i], f.lo, f.hi)
 		if !ok {
-			return Cron{}, fmt.Errorf("cron: %s: нужны числа от %d до %d, например 5, 1-5, 1,15 или */10", f.name, f.lo, f.hi)
+			return Cron{}, fmt.Errorf("cron: %s: нужны числа от %d до %d, например 5, 1-5, 1,15 или */10",
+				f.name, f.lo, f.hi)
 		}
 		*f.bits = bits
 	}
