@@ -7,10 +7,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/dimbo1324/chatradar/backend/internal/backup"
 	"github.com/dimbo1324/chatradar/backend/internal/digest"
 	"github.com/dimbo1324/chatradar/backend/internal/event"
 	"github.com/dimbo1324/chatradar/backend/internal/schedule"
@@ -46,6 +51,7 @@ func newFake() *fake {
 			return nil
 		},
 	}
+	f.backups = &backup.Maker{} // Backups are off.
 	f.Routes(f.mux)
 	return f
 }
@@ -76,6 +82,8 @@ func TestRefusals(t *testing.T) {
 		{"PUT", "/v1/digests/1/content", `{"items": [{"title": "a", "text": ""}]}`, 400},
 		{"PATCH", "/v1/jobs/digest", `{"cron": "0 0 30 2 *"}`, 400},
 		{"POST", "/v1/jobs/unknown/run", ``, 404},
+		{"POST", "/v1/jobs/backup/run", ``, 409},
+		{"GET", "/v1/backups", ``, 409},
 		{"PUT", "/v1/interests/banks", `{}`, 400},
 		{"POST", "/v1/interests/banks/examples", `{"text": " "}`, 400},
 		{"PATCH", "/v1/settings", `{"digest_target": "не канал"}`, 400},
@@ -136,6 +144,26 @@ func TestCommandFailures(t *testing.T) {
 	f.reply = event.CommandReply{OK: true, Data: json.RawMessage("null")}
 	if w := f.do("POST", "/v1/collector/resume", "cli", ""); w.Code != 200 || w.Body.String() != `{"ok":true}` {
 		t.Errorf("resume: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestBackups(t *testing.T) {
+	dir := t.TempDir()
+	f := newFake()
+	f.backups = backup.New(dir, 14, &pgconn.Config{}, nil, f.log)
+	if w := f.do("GET", "/v1/backups", "cli", ""); w.Code != 200 || w.Body.String() != "[]" {
+		t.Errorf("no backups yet: %d %s", w.Code, w.Body)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "chatradar-20261222-060000.dump"), []byte("dump"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"name":"chatradar-20261222-060000.dump","size":4,"created_at":"2026-12-22T06:00:00Z"}]`
+	if w := f.do("GET", "/v1/backups", "cli", ""); w.Code != 200 || w.Body.String() != want {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+	f.backups = backup.New(filepath.Join(dir, "lost"), 14, &pgconn.Config{}, nil, f.log)
+	if w := f.do("GET", "/v1/backups", "cli", ""); w.Code != 503 {
+		t.Errorf("no folder: %d %s", w.Code, w.Body)
 	}
 }
 

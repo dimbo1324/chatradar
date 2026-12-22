@@ -41,6 +41,9 @@ var commands = []command{
 
 	{"media", "", "сколько файлов обработано и ждёт", 0, 0, nil, showMedia},
 
+	{"backup now", "", "сделать резервную копию базы сейчас", 0, 0, nil, backupNow},
+	{"backup list", "", "резервные копии базы", 0, 0, nil, listBackups},
+
 	{"interests list", "", "интересы", 0, 0, nil, listInterests},
 	{"interests set", "<имя>", "создать интерес или изменить его описание и примеры", 1, 1,
 		[]string{"description", "positive", "negative"}, setInterest},

@@ -25,6 +25,7 @@ const (
 	JobAnalyticsRun = "job.analytics.run"
 	JobTopicsBuild  = "job.topics.build"
 	JobDigestBuild  = "job.digest.build"
+	JobBackupRun    = "job.backup.run"
 
 	DigestDraft     = "digest.draft"
 	DigestPublish   = "digest.publish"

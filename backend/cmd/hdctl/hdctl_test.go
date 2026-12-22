@@ -170,3 +170,28 @@ func TestOutput(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestBackups(t *testing.T) {
+	const path = "POST /v1/jobs/backup/run"
+	answers := map[string]string{
+		path: `{"ok": true}`,
+		"GET /v1/backups": `[{"name": "chatradar-20261222-060000.dump", "size": 1572864,
+			"created_at": "2026-12-22T06:00:00Z"}]`,
+	}
+	asked := serve(t, answers)
+	t.Setenv("CHATRADAR_TIMEZONE", "America/Montevideo")
+	var out bytes.Buffer
+	err := run([]string{"backup", "now"}, strings.NewReader(""), &out, io.Discard)
+	if err != nil || len(asked[path]) != 1 {
+		t.Errorf("not started: %v", err)
+	}
+	out.Reset()
+	if err := run([]string{"backup", "list"}, strings.NewReader(""), &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"chatradar-20261222-060000.dump", "1.5 МБ", "2026-12-22 03:00"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in %s", want, out.String())
+		}
+	}
+}

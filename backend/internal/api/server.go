@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/dimbo1324/chatradar/backend/internal/backup"
 	"github.com/dimbo1324/chatradar/backend/internal/bus"
 	"github.com/dimbo1324/chatradar/backend/internal/chats"
 	"github.com/dimbo1324/chatradar/backend/internal/digest"
@@ -21,12 +22,13 @@ import (
 
 // Server answers the requests.
 type Server struct {
-	source string // The name of the service, for its events.
-	db     *pgxpool.Pool
-	jobs   *schedule.Runner
-	watch  *watch.Watcher
-	loc    *time.Location
-	log    *slog.Logger
+	source  string // The name of the service, for its events.
+	db      *pgxpool.Pool
+	jobs    *schedule.Runner
+	backups *backup.Maker
+	watch   *watch.Watcher
+	loc     *time.Location
+	log     *slog.Logger
 
 	// Tests replace them.
 	request func(ctx context.Context, subject string, req, reply any, timeout time.Duration) error
@@ -39,11 +41,14 @@ func New(
 	db *pgxpool.Pool,
 	b *bus.Bus,
 	jobs *schedule.Runner,
+	backups *backup.Maker,
 	watcher *watch.Watcher,
 	loc *time.Location,
 	log *slog.Logger,
 ) *Server {
-	s := &Server{source: source, db: db, jobs: jobs, watch: watcher, loc: loc, log: log, request: b.Request}
+	s := &Server{
+		source: source, db: db, jobs: jobs, backups: backups, watch: watcher, loc: loc, log: log, request: b.Request,
+	}
 	s.audit = s.saveAudit
 	return s
 }
@@ -83,6 +88,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/jobs", s.read(s.listJobs))
 	mux.HandleFunc("PATCH /v1/jobs/{name}", s.change("job.update", s.updateJob))
 	mux.HandleFunc("POST /v1/jobs/{name}/run", s.change("job.run", s.runJob))
+	mux.HandleFunc("GET /v1/backups", s.read(s.listBackups))
 
 	mux.HandleFunc("GET /v1/interests", s.read(s.listInterests))
 	mux.HandleFunc("PUT /v1/interests/{name}", s.change("interest.save", s.saveInterest))
@@ -134,7 +140,7 @@ func explain(err error) error {
 		errors.Is(err, schedule.ErrNotFound):
 		return web.NotFound(err.Error())
 	case errors.Is(err, digest.ErrStatus), errors.Is(err, digest.ErrLastItem), errors.Is(err, digest.ErrNoTarget),
-		errors.Is(err, digest.ErrEmpty):
+		errors.Is(err, digest.ErrEmpty), errors.Is(err, backup.ErrOff):
 		return web.Conflict(err.Error())
 	}
 	return err

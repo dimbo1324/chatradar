@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/dimbo1324/chatradar/backend/internal/backup"
 	"github.com/dimbo1324/chatradar/backend/internal/digest"
 	"github.com/dimbo1324/chatradar/backend/internal/schedule"
 	"github.com/dimbo1324/chatradar/backend/internal/settings"
@@ -118,6 +119,9 @@ func (s *Server) updateJob(r *http.Request, p params) (any, error) {
 
 func (s *Server) runJob(r *http.Request, p params) (any, error) {
 	name := r.PathValue("name")
+	if name == schedule.Backup && !s.backups.On() {
+		return nil, backup.ErrOff
+	}
 	if err := s.jobs.Run(r.Context(), name); err != nil {
 		return nil, err
 	}

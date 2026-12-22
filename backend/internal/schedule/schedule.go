@@ -43,10 +43,14 @@ type task struct {
 	payload             func(at time.Time) any
 }
 
+// Backup is the job that needs a setting of the server, so others ask for it by name.
+const Backup = "backup"
+
 var tasks = []task{
 	{"analytics", "7 * * * *", Skip, event.JobAnalyticsRun, func(time.Time) any { return struct{}{} }},
 	{"topics", "0 2 * * *", RunOnce, event.JobTopicsBuild, lastWeek},
 	{"digest", "0 10 * * 0", RunOnce, event.JobDigestBuild, lastWeek},
+	{Backup, "0 3 * * *", RunOnce, event.JobBackupRun, func(time.Time) any { return struct{}{} }},
 }
 
 func lastWeek(at time.Time) any {
