@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# -----------
-# entry point
-# -----------
-# Refuses to push what fails the quick gate: rule sync, formatting, the linters of Go and Python, the
-# Compose files. The full gate runs before a merge into main and in the CI.
-set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
-exec go run ./backend/cmd/xtask gate --quick

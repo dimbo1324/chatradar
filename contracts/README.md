@@ -1,15 +1,10 @@
 # Contracts
 
-The shapes services agree on, in every language. Go: the package `backend/internal/contract` (not
-written yet). Rust, until it is replaced: `legacy/rust/server/crates/server-common/src/{events,subjects,ctl,api}.rs`.
-Python: `python/common/homedeck_common/{events,subjects,clients}.py`. Field names are
-identical everywhere; a change lands on every side in one commit, and an incompatible event
-change takes a new envelope version `v`.
+The shapes services agree on. The HTTP contracts are kept as documents:
 
-- [`events/`](events/) — the envelope and every subject's payload, as JSON Schema
-  (draft 2020-12).
 - [`http/control-api.md`](http/control-api.md) — the control API.
 - [`http/agent.md`](http/agent.md) — the agent's HTTP API and MCP endpoint.
 
-The OpenAPI document for the control API (`openapi/control-api.yaml`, spec §9.1) will be
-generated once the service builds; until then `http/` is the reference.
+The machine-readable part (JSON Schemas of the events, the storage keys, the log line, the shared fixtures) was removed
+with the code on 2026-12-22 and is in git history at `e045a8d`. The events are described in `docs/SPEC.md` (5.4) and
+`docs/architecture.md` ("The bus"), the log line in `docs/logging.md`.

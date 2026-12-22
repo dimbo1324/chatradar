@@ -9,22 +9,16 @@ true at its end; history is in git, so nothing here is a log. The plan is `ROADM
 > `git log -15 --date=iso-strict --format="%h %cd %s"`. Commit small, never push to `main` without the owner's word, and leave
 > this file true when you stop.
 
-**State as of 2026-12-22.** The folder is prepared and is not a git repository yet: the owner runs `git init` and creates
-the remote. No service is written in Go; the images are built from `legacy/rust` and `python`.
+**State as of 2026-12-22, evening: documents only.** The owner had all code deleted; the documents with the business logic
+stay. The last commit that holds the code is `e045a8d` (`git show e045a8d:<path>`, or `git checkout e045a8d` to look around).
 
-## The first commit
-
-```powershell
-git init -b main
-go run ./backend/cmd/xtask install-hooks
-go run ./backend/cmd/xtask doctor
-git add -A
-git update-index --chmod=+x .githooks/pre-commit .githooks/commit-msg .githooks/pre-push
-git commit -m "chore: HomeDeck Server leaves homedeck, a repository prepared for the rewrite in Go"
-```
-
-Then the remote. On GitHub: protect `main` (the checks of `ci.yml` required), let Dependabot raise pull requests, and
-look at the first run of the workflows, which have never run. `.github/CODEOWNERS` names `@dimbo1324`.
+- Gone: `backend/`, `python/` (but for the descriptions of the services), `db/`, `deploy/`, the JSON contracts, the git hooks,
+  the CI workflows, Dependabot, the settings of the linters. With them `xtask`: no gate can be run.
+- **Still there: `legacy/rust`.** The deny list of `.claude/settings.json` protects that folder, so its removal waits for the
+  owner's word.
+- The rules in `internal/ai/`, `.claude/` and `.codex/` still speak of `xtask`, Go, Python and the port. They were not changed:
+  removing or loosening a rule is the owner's decision, and `AGENTS.md` cannot be regenerated without `xtask`.
+- What comes next is the owner's to say. Everything below was written while the code was here and is kept as knowledge.
 
 ## What was checked on 2026-12-22, and what was not
 

@@ -15,23 +15,21 @@ one), that:
 7. is **run from a Telegram bot** and a command line, `hdctl`;
 8. **comes back by itself** after the laptop is switched on, and catches up.
 
-> **State (2026-12-22).** The system is written and tested in Rust and Python, and has run as a whole without
-> Telegram and without a model. It was a part of [homedeck], left it on this day, and its Rust services are being
-> rewritten in Go. So far only the repository itself is ready for Go: **the images are still built from
-> `legacy/rust`**. What was never tried is in `internal/docs/handoff.md`.
-
-[homedeck]: https://github.com/dimbo1324/homedeck
+> **State (2026-12-22): documents only.** The owner had the code removed; this repository keeps what the product is and
+> how it must behave. The Go and Python services, the database schema, the deployment and the machine-readable
+> contracts are in git history: commit `e045a8d` is the last one that holds them. Where a document names a source file,
+> a command or a test, look for it there. What is still left is said in `internal/docs/handoff.md`.
 
 ## Services
 
-| Service       | Today  | Later  | Does                                                                              |
+| Service       | Was in | Target | Does                                                                              |
 | ------------- | ------ | ------ | --------------------------------------------------------------------------------- |
 | `collector`   | Rust   | Go     | Downloads and follows the chats of `chats.toml` (only reads Telegram)             |
 | `indexer`     | Rust   | Go     | Archive → Postgres; emits message, media and link events                          |
 | `control-api` | Rust   | Go     | Settings, chats, collector commands, status, scheduler, wake-up, digests workflow |
 | `agent`       | Rust   | Go     | The answering loop, the tools, the MCP server                                     |
-| `analytics`   | Rust   | Go     | Duplicates, discussions, streaming counters, trends, hot items                    |
-| `transcriber` | Rust   | Go     | Voice, video notes and audio → text                                               |
+| `analytics`   | Go     | Go     | Duplicates, discussions, streaming counters, trends, hot items                    |
+| `transcriber` | Go     | Go     | Voice, video notes and audio → text                                               |
 | `hdctl`       | Rust   | Go     | The command line over the control API                                             |
 | `enricher`    | Python | Python | Embeddings, relevance to the interests profile, topic clusters                    |
 | `vision`      | Python | Python | OCR, picture descriptions, text from PDF and DOCX                                 |
@@ -40,38 +38,6 @@ one), that:
 
 Infrastructure: NATS JetStream, Postgres 17 with pgvector, Valkey, LiteLLM, Ollama (optional), and for operations
 Uptime Kuma, Dozzle and a Docker socket proxy.
-
-## Running it
-
-```powershell
-# one time: picks the machine profile (NVIDIA card or not), writes deploy\.env, creates the data folder, the
-# secrets folder and the internal secrets, and says what is left to fill in
-powershell -ExecutionPolicy Bypass -File deploy\setup.ps1
-
-cd deploy
-docker compose up -d --build    # the compose files and profiles come from .env
-
-# sign in to Telegram (the code is sent to your Telegram app)
-docker compose exec control-api hdctl telegram login
-```
-
-What to do when something is wrong: [docs/runbook.md](docs/runbook.md).
-
-## Working on it
-
-Needed: Git, Go (the version of `go.mod`), Docker, [uv](https://docs.astral.sh/uv/) for Python,
-[dprint](https://dprint.dev) and golangci-lint; Rust only for `legacy/rust`.
-
-```powershell
-go run ./backend/cmd/xtask doctor          # what is installed and what is missing
-go run ./backend/cmd/xtask install-hooks   # once per clone
-go run ./backend/cmd/xtask fmt             # format everything
-go run ./backend/cmd/xtask gate --quick    # before a push
-go run ./backend/cmd/xtask gate            # before a merge
-```
-
-`go run ./backend/cmd/xtask help` lists the rest. AI assistants start at [CLAUDE.md](CLAUDE.md) or
-[AGENTS.md](AGENTS.md); their rules live in [internal/ai](internal/ai/README.md).
 
 ## Documents
 
@@ -88,7 +54,7 @@ go run ./backend/cmd/xtask gate            # before a merge
 | [docs/backups.md](docs/backups.md)                                 | Backups in volumes, and their restore                            |
 | [docs/storage-parts.md](docs/storage-parts.md)                     | The data over several disks                                      |
 | [docs/telegram-archive-format.md](docs/telegram-archive-format.md) | The archive on disk, byte for byte                               |
-| [contracts/](contracts/README.md)                                  | Event schemas, HTTP contracts, the log line                      |
+| [contracts/](contracts/README.md)                                  | The HTTP contracts of the control API and the agent, MCP         |
 | [legacy/rust/](legacy/rust/README.md)                              | The Rust implementation, the reference of the rewrite            |
 | [CHANGELOG.md](CHANGELOG.md)                                       | What changed, release by release                                 |
 

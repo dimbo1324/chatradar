@@ -1,6 +1,0 @@
-# The context is the repository root: only the Go module goes in.
-*
-!go.mod
-!go.sum
-!backend/
-!db/

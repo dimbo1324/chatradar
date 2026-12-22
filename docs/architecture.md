@@ -4,6 +4,9 @@ What the system is made of and how data moves through it. The requirements behin
 part are in `SPEC.md`; the rules for writing code are in `conventions.md`; what must never break is in
 `invariants.md`.
 
+> **2026-12-22: the code was removed on the owner's word.** This document describes the system as it was built and as
+> it must be again; "today" below means commit `e045a8d`, the last one that holds the code.
+
 ## State: Rust today, Go tomorrow
 
 **What runs today is the Rust implementation**, moved here from homedeck on 2026-12-22 and frozen in

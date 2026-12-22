@@ -1,3 +1,0 @@
-# For an image whose recipe has no ignore file of its own beside it. Every recipe in deploy/docker/
-# has one (`<recipe>.dockerignore`), an allowlist: a context without one sends nothing.
-*

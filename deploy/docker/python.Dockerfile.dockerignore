@@ -1,7 +1,0 @@
-*
-!python/
-python/**/.venv
-**/.claude
-python/**/__pycache__
-python/**/.ruff_cache
-python/**/.pytest_cache

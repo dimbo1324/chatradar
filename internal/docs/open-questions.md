@@ -28,6 +28,11 @@ homedeck's own. New ones here start at Q74.
 
 ## Decisions
 
+### 2026-12-22, evening: the code is deleted, the documents stay
+
+Owner instruction, given in the chat: delete all code, commit and push; only the documents with the business logic stay.
+The code is in git history up to `e045a8d`. This stops the port (Q74 to Q77) until the owner says how the product goes on.
+
 ### 2026-12-22: a repository of its own, and Go
 
 Owner instructions, given in the chat:
