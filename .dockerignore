@@ -1,0 +1,15 @@
+# The images are built from the root of the repository. Only what is named here gets into the build,
+# so neither secrets nor data can end up in an image by accident.
+*
+!go.mod
+!go.sum
+!backend
+!python/pyproject.toml
+!python/uv.lock
+!python/src
+
+**/*_test.go
+**/__pycache__
+**/.env*
+**/*.session
+**/*.session-journal
