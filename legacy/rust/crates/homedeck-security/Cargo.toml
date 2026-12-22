@@ -1,0 +1,30 @@
+[package]
+name = "homedeck-security"
+description = "Export safety modes, secret redaction, and the secret detector."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+homedeck-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+aho-corasick.workspace = true
+rayon.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+# Test-only. Every detector in this crate is a hand-written string scan; `regex` is kept
+# as the independent reference those scans are checked against, so equivalence with the
+# patterns they replaced is proven rather than asserted. Shipping it would mean carrying
+# a parser and its transitive tree into a security-critical crate that no longer needs
+# one at run time.
+regex.workspace = true
+
+[lints]
+workspace = true

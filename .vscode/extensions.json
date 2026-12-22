@@ -1,0 +1,11 @@
+{
+  "recommendations": [
+    "golang.go",
+    "charliermarsh.ruff",
+    "ms-python.python",
+    "dprint.dprint",
+    "editorconfig.editorconfig",
+    "tamasfe.even-better-toml",
+    "ms-azuretools.vscode-docker"
+  ]
+}

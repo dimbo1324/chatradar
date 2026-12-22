@@ -1,0 +1,6 @@
+*
+!legacy/rust/
+!db/migrations/
+**/target
+legacy/rust/tests
+**/tests/fixtures

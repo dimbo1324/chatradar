@@ -1,0 +1,164 @@
+# The CI runs the same `go run ./backend/cmd/xtask` commands developers run, so a green local gate and
+# a green CI mean the same thing. Every job uploads `out/` (transcripts, reports).
+#
+# Every action is pinned to a full commit SHA with its release in a trailing comment; Dependabot
+# moves both together.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      docker:
+        description: Also run the tests that start containers
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DPRINT_VERSION: "0.64.3"
+  UV_VERSION: "0.13.9"
+  # Empty, or the option of xtask that adds the tests with containers.
+  WITH_DOCKER: ${{ inputs.docker && '--docker' || '' }}
+
+jobs:
+  gate:
+    name: Quality gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # The version is the `toolchain` line of go.mod.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+
+      # The programs the gate calls. `go install` checks each module against the Go checksum
+      # database.
+      - name: Install the Go tools
+        run: |
+          set -euo pipefail
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          go install gotest.tools/gotestsum@v1.13.0
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          go install github.com/google/go-licenses/v2@v2.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: python/.python-version
+
+      - name: Install uv
+        run: python -m pip install --no-cache-dir "uv==${UV_VERSION}"
+
+      - name: Install dprint
+        run: |
+          curl -fsSL https://dprint.dev/install.sh | sh -s "$DPRINT_VERSION"
+          echo "$HOME/.dprint/bin" >> "$GITHUB_PATH"
+
+      - name: Quality gate
+        run: go run ./backend/cmd/xtask gate ${WITH_DOCKER:+"$WITH_DOCKER"}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: out-gate
+          path: out/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # A cold build of the Rust reference costs more than the whole gate, so its job runs only when
+  # something it reads has changed, on a manual start, and when the range cannot be told. The list is
+  # `legacyInputs` of backend/internal/xtask/legacy.go.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      legacy: ${{ steps.diff.outputs.legacy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Does the Rust reference need its checks
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          range=""
+          if [ "$EVENT" = "pull_request" ]; then
+            range="origin/${BASE_REF}...HEAD"
+          elif [ "$EVENT" = "push" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            range="${BEFORE}..HEAD"
+          fi
+          if [ -z "$range" ]; then
+            echo "no range to compare ($EVENT): check it"
+            echo "legacy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$range")
+          pattern='^(legacy/rust|contracts|db/migrations|deploy)/|^CHANGELOG\.md$|^\.github/workflows/ci\.yml$'
+          if grep -Eq "$pattern" <<< "$changed"; then
+            echo "legacy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "nothing the Rust reference reads has changed"
+            echo "legacy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  legacy:
+    name: Rust reference
+    needs: changes
+    if: needs.changes.outputs.legacy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+
+      # The version is that of legacy/rust/rust-toolchain.toml.
+      - name: Install the pinned Rust toolchain
+        working-directory: legacy/rust
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: legacy/rust/server
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-deny
+
+      - name: Check the Rust reference
+        run: go run ./backend/cmd/xtask legacy ${WITH_DOCKER:+"$WITH_DOCKER"}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: out-legacy
+          path: out/
+          retention-days: 14
+          if-no-files-found: ignore

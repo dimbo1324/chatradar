@@ -1,0 +1,15 @@
+# Gitleaks (MIT): the default rules over the whole history, run by
+# .github/workflows/static-analysis.yml. A new deliberate fake goes into .gitleaksignore by its
+# fingerprint, one finding at a time, never by widening this file.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Invented secrets in the frozen Rust reference: the detector's own patterns and corpus, and the tests that prove a key never reaches a model or a log"
+paths = [
+    '''^legacy/rust/crates/homedeck-security/''',
+    '''^legacy/rust/crates/homedeck-knowledge/(src/tools/privacy\.rs|tests/tools\.rs)$''',
+    '''^legacy/rust/server/cli/hdctl/src/doctor/model_calls/tests\.rs$''',
+    '''^legacy/rust/server/crates/server-common/src/logging/tests\.rs$''',
+]

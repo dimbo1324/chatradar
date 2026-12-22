@@ -1,0 +1,20 @@
+{
+  "editor.formatOnSave": true,
+  "go.lintTool": "golangci-lint-v2",
+  "go.formatTool": "custom",
+  "go.alternateTools": { "customFormatter": "golangci-lint" },
+  "go.formatFlags": ["fmt", "--stdin"],
+  "go.buildTags": "integration",
+  "[go]": { "editor.defaultFormatter": "golang.go" },
+  "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" },
+  "[markdown]": { "editor.defaultFormatter": "dprint.dprint" },
+  "[toml]": { "editor.defaultFormatter": "dprint.dprint" },
+  "[json]": { "editor.defaultFormatter": "dprint.dprint" },
+  "[yaml]": { "editor.defaultFormatter": "dprint.dprint" },
+  "python.defaultInterpreterPath": "${workspaceFolder}/python/.venv",
+  "rust-analyzer.linkedProjects": [
+    "legacy/rust/Cargo.toml",
+    "legacy/rust/server/Cargo.toml"
+  ],
+  "search.exclude": { "legacy/**": true, "out/**": true }
+}

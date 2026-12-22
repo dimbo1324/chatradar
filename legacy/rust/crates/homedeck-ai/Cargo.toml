@@ -1,0 +1,28 @@
+[package]
+name = "homedeck-ai"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Stage S13's offline half: a prompt file and a command for a coding agent already on the machine."
+
+[lints]
+workspace = true
+
+# No features. The `api` feature that used to live here is the separate
+# `homedeck-ai-api` crate: a feature can be switched off by a dependent but not by
+# `cargo test --workspace`, which compiles a member with its own defaults on every
+# platform, so the split is a crate boundary rather than a feature flag (owner decision
+# 2026-09-06, Q41). That crate rejoined the workspace on 2026-09-12, when the API path
+# got a command and a screen, but the boundary is still the right shape and stayed.
+
+[dependencies]
+homedeck-core.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

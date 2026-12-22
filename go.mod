@@ -1,0 +1,17 @@
+// The one Go module of HomeDeck Server. It sits in the root of the repository so that go:embed can
+// reach db/migrations; the root folders that hold no Go code of the product are ignored.
+
+module homedeck-server
+
+go 1.27.0
+
+toolchain go1.27.5
+
+ignore (
+	./deploy
+	./dist
+	./internal
+	./legacy
+	./out
+	./python
+)

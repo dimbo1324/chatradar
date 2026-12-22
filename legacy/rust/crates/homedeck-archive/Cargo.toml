@@ -1,0 +1,33 @@
+[package]
+name = "homedeck-archive"
+description = "ZIP building, logical splitting, and restore helpers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+homedeck-core.workspace = true
+# Byte-size formatting for the archive plan's human-readable columns. Depending on
+# homedeck-tokens rather than carrying a private copy of format_bytes follows the
+# precedent homedeck-scanner already set for the identical need.
+homedeck-tokens.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+walkdir.workspace = true
+zip.workspace = true
+# Checking RAR header and member checksums. Already in the graph through zip and 7z.
+crc32fast.workspace = true
+# The sterile copy's `.7z` output; see the workspace manifest for why 7z needs its own
+# writer rather than reusing `zip`.
+sevenz-rust2.workspace = true
+# RAR output: the member list file and the tool's captured stderr are short-lived files.
+tempfile.workspace = true
+
+[dev-dependencies]
+
+[lints]
+workspace = true

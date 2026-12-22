@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# -----------
+# entry point
+# -----------
+# Enforces `type(scope): subject` (Conventional Commits): the `commit-msg` command of xtask.
+set -euo pipefail
+message=$(realpath "$1")
+cd "$(git rev-parse --show-toplevel)"
+exec go run ./backend/cmd/xtask commit-msg "$message"

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# -----------
+# entry point
+# -----------
+# Formats the staged files and stages them again, so every commit is already formatted. A partially
+# staged file is skipped and named: formatting it would pull the unstaged half into the commit.
+# Installed by `go run ./backend/cmd/xtask install-hooks`.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+exec go run ./backend/cmd/xtask fmt --staged

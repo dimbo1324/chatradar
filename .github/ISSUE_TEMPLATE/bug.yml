@@ -1,0 +1,14 @@
+name: Bug
+description: Something does not work as specified
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what was expected
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Log lines (`hdctl logs`), `hdctl doctor`. Never message text, names, phone numbers, invitation links or keys

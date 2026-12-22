@@ -1,0 +1,30 @@
+# Every action is pinned to a commit SHA with its version in a comment, every Go module and Python
+# package by a lock file: Dependabot is what moves the pins. Monthly and grouped, so a month's
+# updates are one pull request per ecosystem. The Rust reference is frozen and is not updated; its
+# known vulnerabilities still fail `cargo deny` in the job `legacy` of the CI.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule: { interval: "monthly" }
+    groups: { github-actions: { patterns: ["*"] } }
+    commit-message: { prefix: "ci" }
+    open-pull-requests-limit: 2
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule: { interval: "monthly" }
+    groups: { go: { patterns: ["*"] } }
+    commit-message: { prefix: "build" }
+    open-pull-requests-limit: 2
+  - package-ecosystem: "uv"
+    directory: "/python"
+    schedule: { interval: "monthly" }
+    groups: { python: { patterns: ["*"] } }
+    commit-message: { prefix: "build" }
+    open-pull-requests-limit: 2
+  - package-ecosystem: "docker"
+    directory: "/deploy/docker"
+    schedule: { interval: "monthly" }
+    groups: { images: { patterns: ["*"] } }
+    commit-message: { prefix: "build" }
+    open-pull-requests-limit: 2
