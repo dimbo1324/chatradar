@@ -3,7 +3,26 @@ name = "chatradar"
 version = "0.1.0"
 description = "The Python side of chatradar."
 requires-python = ">=3.13"
-dependencies = []
+# What every service needs. The rest is in the extra of the service, so that an image installs only its own.
+dependencies = [
+    "httpx>=0.28",
+    "nats-py>=2.10",
+    "pydantic>=2.11",
+    "tzdata>=2025.1",
+]
+
+[project.optional-dependencies]
+bot = ["aiogram>=3.20"]
+collector = ["cryptg>=0.5", "telethon>=1.40"]
+enricher = [
+    "asyncpg>=0.30",
+    "numpy>=2.1",
+    "scikit-learn>=1.6",
+    "sentence-transformers>=5.0",
+]
+linker = ["pypdf>=5.0", "trafilatura>=2.0", "yt-dlp>=2025.1.15"]
+transcriber = ["faster-whisper>=1.1"]
+vision = ["pillow>=11.0", "pypdf>=5.0", "pytesseract>=0.3.13", "python-docx>=1.1"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
